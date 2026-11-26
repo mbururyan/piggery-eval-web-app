@@ -1,46 +1,129 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
-
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
+  <!-- Flutter fills this in at build time. Leave as is. -->
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Piggery Evaluator: Pig procurement office and analytics">
+  <!-- Internal staff tool: keep it out of search engines. -->
+  <meta name="robots" content="noindex, nofollow">
 
-  <!-- iOS meta tags & icons -->
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="piggery_web">
-  <link rel="apple-touch-icon" href="icons/Icon-192.png">
-
-  <!-- Favicon -->
-  <link rel="icon" type="image/png" href="favicon.png"/>
-
-  <title>piggery_web</title>
+  <link rel="icon" type="image/svg+xml" href="brand/favicon.svg">
+  <title>Piggery Evaluator</title>
   <link rel="manifest" href="manifest.json">
+
+  <style>
+    /* The same IBM Plex fonts as the app, so the loader's text doesn't change
+       shape when Flutter takes over. Flutter's build copies pubspec fonts to
+       assets/assets/fonts/; until they load, the system font stands in. */
+    @font-face {
+      font-family: 'IBM Plex Mono';
+      src: url('assets/assets/fonts/IBMPlexMono-Regular.ttf') format('truetype');
+      font-weight: 400;
+    }
+    @font-face {
+      font-family: 'IBM Plex Sans Condensed';
+      src: url('assets/assets/fonts/IBMPlexSansCondensed-Bold.ttf') format('truetype');
+      font-weight: 700;
+    }
+
+    html, body { margin: 0; height: 100%; background: #FFFFFF; }
+
+    /* Boot loader. Every size and gap here matches LoadingScreen in
+       lib/screens/loading_screen.dart, which is Flutter's first screen, so
+       the swap from HTML to Flutter is invisible. Change one, change both. */
+    #boot {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;          /* above Flutter's canvas while it starts */
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #FFFFFF;
+      transition: opacity 200ms ease-out;
+    }
+    #boot.done { opacity: 0; pointer-events: none; }
+
+    #boot img { width: 260px; height: 75.7px; } /* 1030.8 × 300 ratio */
+
+    /* Small spaced-out mono line, like RE's "Choice Meats - Beef Procurement". */
+    #boot .tag {
+      margin-top: 22px;
+      font-family: 'IBM Plex Mono', ui-monospace, Consolas, monospace;
+      font-size: 12px;
+      letter-spacing: 2px;
+      color: #6B6B6B;
+    }
+    /* Big condensed name, like RE's "RANCH EVALUATOR". */
+    #boot .name {
+      margin-top: 6px;
+      font-family: 'IBM Plex Sans Condensed', 'Arial Narrow', sans-serif;
+      font-weight: 700;
+      font-size: 30px;
+      line-height: 1.1;
+      letter-spacing: 0.5px;
+      color: #1E1E1E;
+    }
+
+    /* The sliding bar: a red segment running along a grey track. */
+    #boot .bar {
+      position: relative;
+      overflow: hidden;
+      margin-top: 26px;
+      width: 180px;
+      height: 4px;
+      border-radius: 2px;
+      background: #E6E1DB;
+    }
+    #boot .bar span {
+      position: absolute;
+      top: 0;
+      left: -40%;
+      width: 40%;
+      height: 100%;
+      border-radius: 2px;
+      background: #C8102E;
+      animation: boot-slide 1.2s ease-in-out infinite;
+    }
+    @keyframes boot-slide {
+      from { left: -40%; }
+      to   { left: 100%; }
+    }
+    /* People who've asked their computer for less motion get a slower bar. */
+    @media (prefers-reduced-motion: reduce) {
+      #boot .bar span { animation-duration: 3s; }
+    }
+  </style>
 </head>
 <body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
+  <div id="boot" role="status" aria-label="Loading Piggery Evaluator">
+    <img src="brand/lockup.svg" alt="">
+    <div class="tag">Farmer's Choice · Pig Procurement</div>
+    <div class="name">PIGGERY EVALUATOR</div>
+    <div class="bar"><span></span></div>
+  </div>
 
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
+  <noscript>
+    <p style="font-family: sans-serif; text-align: center; margin-top: 40vh;">
+      Piggery Evaluator needs JavaScript. Turn it on in your browser and reload.
+    </p>
+  </noscript>
+
+  <script>
+    // Flutter fires this once it has drawn its first frame (our
+    // LoadingScreen, which looks identical). Fade the HTML copy out, then
+    // remove it so it can't sit invisibly on top and swallow clicks.
+    window.addEventListener('flutter-first-frame', function () {
+      var boot = document.getElementById('boot');
+      if (!boot) return;
+      boot.classList.add('done');
+      setTimeout(function () { boot.remove(); }, 250);
+    });
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

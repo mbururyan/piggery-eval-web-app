@@ -1,0 +1,108 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import '../screens/loading_screen.dart';
+import '../screens/login_screen.dart';
+import '../screens/not_found_page.dart';
+import '../screens/placeholder_page.dart';
+import '../screens/shell/app_shell.dart';
+import '../services/session.dart';
+import 'nav.dart';
+
+/// Builds the app's router. Created once (in main.dart): a new GoRouter on
+/// every rebuild would throw away the browser history.
+GoRouter buildRouter(Session session) {
+  return GoRouter(
+    initialLocation: kHomePath,
+    // Re-run redirect() whenever the session changes, so signing in, out,
+    // or being refused moves the page with no screen doing it by hand.
+    refreshListenable: session,
+    redirect: (context, state) => _redirect(session, state),
+    errorBuilder: (context, state) => const NotFoundPage(),
+    routes: [
+      GoRoute(path: '/', redirect: (_, _) => kHomePath),
+      GoRoute(
+        path: '/loading',
+        pageBuilder: (_, state) =>
+            NoTransitionPage(key: state.pageKey, child: const LoadingScreen()),
+      ),
+      GoRoute(
+        path: '/login',
+        pageBuilder: (_, state) =>
+            NoTransitionPage(key: state.pageKey, child: const LoginScreen()),
+      ),
+      // Every signed-in page sits inside the shell (sidebar + top bar).
+      // Only the middle part (`child`) changes when you click around.
+      ShellRoute(
+        // uri.path, not matchedLocation: inside a ShellRoute builder the
+        // matched part can be the shell's own (empty) path, and the
+        // sidebar needs the real page address to highlight the right item.
+        builder: (context, state, child) =>
+            AppShell(location: state.uri.path, child: child),
+        routes: [
+          for (final item in navItems)
+            GoRoute(
+              path: item.path,
+              // No slide animation between pages: a dashboard that slides
+              // feels slow, and a website doesn't do it. pageKey gives each
+              // address its own page, so Flutter never mistakes one page
+              // for another and hands it the wrong state.
+              pageBuilder: (_, state) => NoTransitionPage(
+                  key: state.pageKey, child: PlaceholderPage(item: item)),
+            ),
+        ],
+      ),
+    ],
+  );
+}
+
+/// The whole access policy, in one place. Returns where to go instead, or
+/// null to let the page open.
+String? _redirect(Session session, GoRouterState state) {
+  final loc = state.matchedLocation;
+  final from = state.uri.queryParameters['from'];
+
+  switch (session.status) {
+    case SessionStatus.starting:
+      // Firebase is still restoring a remembered login. Hold on /loading,
+      // but remember where they were heading (a bookmark, a pasted link).
+      if (loc == '/loading') return null;
+      return _withFrom('/loading', state.uri.toString());
+
+    case SessionStatus.signedOut:
+      if (loc == '/login') return null;
+      // Coming from /loading, the real destination is in its ?from=.
+      return _withFrom('/login', loc == '/loading' ? from : state.uri.toString());
+
+    case SessionStatus.ready:
+      if (loc == '/login' || loc == '/loading') {
+        return _safeTarget(from, session.isAdmin) ?? kHomePath;
+      }
+      // An EO who types /users gets Overview, not an error page: the
+      // sidebar never showed them the link, so it's probably an old bookmark.
+      if (isAdminOnlyPath(loc) && !session.isAdmin) return kHomePath;
+      return null;
+  }
+}
+
+String _withFrom(String path, String? target) {
+  if (target == null ||
+      target == '/' ||
+      target == kHomePath ||
+      target.startsWith('/login') ||
+      target.startsWith('/loading')) {
+    return path;
+  }
+  return '$path?from=${Uri.encodeComponent(target)}';
+}
+
+/// Only follow ?from= to a page inside this app that the person may open.
+/// Stops a crafted link like /login?from=https://evil.example from sending
+/// someone off-site after they type their password.
+String? _safeTarget(String? from, bool isAdmin) {
+  if (from == null || !from.startsWith('/') || from.startsWith('//')) {
+    return null;
+  }
+  if (isAdminOnlyPath(from) && !isAdmin) return null;
+  return from;
+}
