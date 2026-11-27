@@ -36,6 +36,7 @@ class NavItem {
   /// as each page arrives.
   final int step;
   final String blurb;
+  String get svg => 'assets/icons$path.svg';
 
   /// EOs never see it in the sidebar, and the router bounces them if they
   /// type the URL.
@@ -84,13 +85,24 @@ const navItems = <NavItem>[
         'against the KPI targets.',
   ),
   NavItem(
-    path: '/weak-areas',
-    label: 'Biosecurity & weak areas',
-    icon: Icons.health_and_safety_outlined,
+    path: '/practices',
+    label: 'Farm practices',
+    icon: Icons.fact_check_outlined,
     group: NavGroup.analytics,
     step: 7,
-    blurb: 'Most-missed questions and weak sections across farms, including '
-        'swill feeding (ASF risk).',
+    blurb: 'How well farms are run: ratings, section scores, weakest questions, '
+        'and every biosecurity, herd health, records, feeds, breeding and housing '
+        'question across farms, including swill feeding (ASF risk).',
+  ),
+
+  NavItem(
+    path: '/herd-map',
+    label: 'Herd map',
+    icon: Icons.map_outlined,
+    group: NavGroup.analytics,
+    step: 4,
+    blurb: 'Pigs, sows and farms on a map of Kenya by county and sub-county; '
+        'click a county for its top farms.',
   ),
 
   // ── Records ───────────────────────────────────────────────────────────

@@ -39,7 +39,14 @@ class _DateChipState extends State<DateChip> {
         // A whole panel as the "menu". Its own buttons don't close it (only
         // Apply, Cancel, a quick pick or a click outside do), so picking
         // two days is two clicks without the dropdown vanishing.
-        menuChildren: [_DatePanel(onDone: _menu.close)],
+        menuChildren: [
+          DateRangePanel(
+            onDone: _menu.close,
+            initial: Filters.instance.visitRange(),
+            onApply: Filters.instance.setCustomRange,
+            presets: true,
+          ),
+        ],
         builder: (context, controller, _) => Tooltip(
           message: 'Visit dates',
           child: InkWell(
@@ -56,16 +63,38 @@ class _DateChipState extends State<DateChip> {
   }
 }
 
-class _DatePanel extends StatefulWidget {
-  const _DatePanel({required this.onDone});
+/// The calendar panel: From/To boxes, a Monday-first month grid with FCL
+/// week numbers, Apply / Cancel. Public since step 4a so the Overview's
+/// "Custom" button opens the same calendar as the Visits page.
+///
+/// [presets] adds the Visits page's QUICK PICK column (it sets the list
+/// pages' Filters, so only the Visits date chip uses it; the Overview has
+/// its own pills for that).
+class DateRangePanel extends StatefulWidget {
+  const DateRangePanel({
+    super.key,
+    required this.onDone,
+    required this.onApply,
+    this.initial,
+    this.presets = false,
+  });
 
+  /// Closes the dropdown (Cancel, Apply or a quick pick).
   final VoidCallback onDone;
 
+  /// The chosen days, both included.
+  final void Function(DateTime from, DateTime to) onApply;
+
+  /// Shown when it opens (end exclusive, as everywhere). Null: nothing.
+  final DayRange? initial;
+
+  final bool presets;
+
   @override
-  State<_DatePanel> createState() => _DatePanelState();
+  State<DateRangePanel> createState() => _DateRangePanelState();
 }
 
-class _DatePanelState extends State<_DatePanel> {
+class _DateRangePanelState extends State<DateRangePanel> {
   static const _monthNames = [
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December',
@@ -88,7 +117,7 @@ class _DatePanelState extends State<_DatePanel> {
     final now = DateTime.now();
     _today = DateTime(now.year, now.month, now.day);
     // Open on whatever range is chosen now, so the calendar shows it.
-    final r = Filters.instance.visitRange();
+    final r = widget.initial;
     if (r != null) {
       _from = r.start;
       final last = r.end.subtract(const Duration(days: 1));
@@ -129,7 +158,7 @@ class _DatePanelState extends State<_DatePanel> {
 
   void _apply() {
     if (_from == null) return;
-    Filters.instance.setCustomRange(_from!, _to ?? _from!);
+    widget.onApply(_from!, _to ?? _from!);
     widget.onDone();
   }
 
@@ -142,8 +171,10 @@ class _DatePanelState extends State<_DatePanel> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _presets(),
-          const VerticalDivider(width: 1),
+          if (widget.presets) ...[
+            _presets(),
+            const VerticalDivider(width: 1),
+          ],
           SizedBox(width: 370, child: _calendar()),
         ],
       ),

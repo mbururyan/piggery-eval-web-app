@@ -60,6 +60,16 @@ class Filters extends ChangeNotifier {
 
   DatePreset datePreset = defaultPreset(DateTime.now());
 
+  /// Target lines on the Overview charts (Ryan, 27 Nov: a switch, off by
+  /// default). A display choice, not a filter: it doesn't count in
+  /// [activeCount] and "Clear filters" leaves it alone.
+  bool showTargets = false;
+
+  void setShowTargets(bool on) {
+    showTargets = on;
+    notifyListeners();
+  }
+
   /// Only used when [datePreset] is custom. Both days included.
   DateTime? customFrom;
   DateTime? customTo;
@@ -123,6 +133,7 @@ class Filters extends ChangeNotifier {
     datePreset = defaultPreset(DateTime.now());
     customFrom = null;
     customTo = null;
+    showTargets = false;
     notifyListeners();
   }
 

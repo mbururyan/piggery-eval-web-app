@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../app/nav.dart';
 import '../../constants/app_info.dart';
@@ -168,7 +169,14 @@ class _NavTile extends StatelessWidget {
                   expanded ? MainAxisAlignment.start : MainAxisAlignment.center,
               children: [
                 if (expanded) const SizedBox(width: 12),
-                Icon(item.icon, size: 22, color: iconColor),
+                SvgPicture.asset(
+                  item.svg,
+                  width: 22,
+                  height: 22,
+                  // Drawn black; recoloured here (white on the red active
+                  // tile, grey otherwise).
+                  colorFilter: ColorFilter.mode(iconColor, BlendMode.srcIn),
+                ),
                 if (expanded) ...[
                   const SizedBox(width: 14),
                   Expanded(
@@ -208,7 +216,12 @@ class _UserFooter extends StatelessWidget {
     // us to /login by itself.
     final signOut = IconButton(
       tooltip: 'Sign out',
-      icon: const Icon(Icons.logout, size: 20, color: AppColors.muted),
+      icon: SvgPicture.asset(
+        'assets/icons/sign-out.svg',
+        width: 20,
+        height: 20,
+        colorFilter: const ColorFilter.mode(AppColors.muted, BlendMode.srcIn),
+      ),
       onPressed: () => Session.instance.signOut(),
     );
 

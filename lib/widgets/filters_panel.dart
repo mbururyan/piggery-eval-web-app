@@ -184,6 +184,21 @@ class _FiltersPanel extends StatelessWidget {
                           ],
                           onSelected: (v) => f.setSubcounty(v == _all ? null : v),
                         ),
+                        const SizedBox(height: 18),
+                        const Divider(height: 1),
+                        const SizedBox(height: 6),
+                        // Not a filter (Ryan, 27 Nov): shows the weekly
+                        // targets on the Overview's visit charts.
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Show targets', style: TextStyle(fontSize: 14.5)),
+                          subtitle: const Text('Dotted target lines on the visit charts',
+                              style: TextStyle(fontSize: 12.5, color: AppColors.muted)),
+                          value: f.showTargets,
+                          activeThumbColor: AppColors.white,
+                          activeTrackColor: AppColors.ink,
+                          onChanged: f.setShowTargets,
+                        ),
                       ],
                     ),
                   ),

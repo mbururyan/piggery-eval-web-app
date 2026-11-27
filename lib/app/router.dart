@@ -6,12 +6,15 @@ import '../screens/farmers/farmers_page.dart';
 import '../screens/loading_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/not_found_page.dart';
+import '../screens/overview/overview_page.dart';
 import '../screens/placeholder_page.dart';
 import '../screens/shell/app_shell.dart';
 import '../screens/visits/visit_detail_page.dart';
 import '../screens/visits/visits_page.dart';
 import '../services/session.dart';
 import 'nav.dart';
+import '../screens/practices/practices_page.dart';
+import '../screens/herd_map/herd_map_page.dart';
 
 /// Builds the app's router. Created once (in main.dart): a new GoRouter on
 /// every rebuild would throw away the browser history.
@@ -64,11 +67,6 @@ GoRouter buildRouter(Session session) {
   );
 }
 
-/// The pages that open from a list row.
-///  /farmers/<id>                  a farmer
-///  /farmers/<id>/visits/<vid>     a visit opened from that farmer's
-///                                 history (Back returns to the farmer)
-///  /visits/<vid>                  a visit opened from the Visits list
 List<RouteBase> _detailRoutes(String listPath) => switch (listPath) {
       '/farmers' => [
           GoRoute(
@@ -106,8 +104,11 @@ List<RouteBase> _detailRoutes(String listPath) => switch (listPath) {
 /// The real page for a sidebar item, or its "Coming soon" placeholder.
 /// One line per page as each step lands.
 Widget _pageFor(NavItem item) => switch (item.path) {
+      '/overview' => const OverviewPage(),
       '/farmers' => const FarmersPage(),
       '/visits' => const VisitsPage(),
+      '/practices' => const PracticesPage(),
+      '/herd-map' => const HerdMapPage(),
       _ => PlaceholderPage(item: item),
     };
 
