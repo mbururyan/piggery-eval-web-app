@@ -1,6 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
+import '../screens/farmers/farmers_page.dart';
 import '../screens/loading_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/not_found_page.dart';
@@ -48,13 +49,20 @@ GoRouter buildRouter(Session session) {
               // address its own page, so Flutter never mistakes one page
               // for another and hands it the wrong state.
               pageBuilder: (_, state) => NoTransitionPage(
-                  key: state.pageKey, child: PlaceholderPage(item: item)),
+                  key: state.pageKey, child: _pageFor(item)),
             ),
         ],
       ),
     ],
   );
 }
+
+/// The real page for a sidebar item, or its "Coming soon" placeholder.
+/// One line per page as each step lands.
+Widget _pageFor(NavItem item) => switch (item.path) {
+      '/farmers' => const FarmersPage(),
+      _ => PlaceholderPage(item: item),
+    };
 
 /// The whole access policy, in one place. Returns where to go instead, or
 /// null to let the page open.

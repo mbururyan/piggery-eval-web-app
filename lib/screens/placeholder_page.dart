@@ -35,7 +35,7 @@ class PlaceholderPage extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                StatusChip(label: 'Arrives in step ${item.step}', tone: Tone.amber),
+                StatusChip(label: 'Arrives in step ${item.step}', tone: ChipTone.amber),
                 if (!isAdmin) ...[
                   const SizedBox(height: 14),
                   const Text(

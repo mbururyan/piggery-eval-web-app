@@ -21,6 +21,9 @@ dependencies:
   cloud_firestore: ^7.1.0
   flutter_svg: ^2.3.2
 
+  excel_plus: ^2.29.3
+  web: ^1.1.1
+
   # URL routing: the browser's address bar, Back button and bookmarks all
   # work. The phone app doesn't need this; a website does.
   go_router: ^18.1.4

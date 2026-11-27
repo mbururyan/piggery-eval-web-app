@@ -4,7 +4,6 @@ import 'package:flutter_svg/flutter_svg.dart';
 /// The pig × FCL lockup: boot loader, loading screen and login page.
 ///
 /// lockup.svg is your lockup_red.svg "flattened": the original nests one
-/// <svg> inside another, which browsers draw fine but flutter_svg doesn't
 /// fully support. Same shapes and colours, just in plain groups.
 class BrandLockup extends StatelessWidget {
   const BrandLockup({super.key, this.width = 260});

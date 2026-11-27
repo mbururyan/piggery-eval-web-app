@@ -18,7 +18,7 @@ class Sidebar extends StatelessWidget {
   final bool expanded;
 
   /// Same height as the page header, so the two line up across the screen.
-  static const headerHeight = 100.0;
+  static const headerHeight = 72.0;
 
   @override
   Widget build(BuildContext context) {

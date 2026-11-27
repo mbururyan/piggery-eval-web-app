@@ -7,6 +7,7 @@ import 'constants/app_info.dart';
 import 'firebase_options.dart';
 import 'services/session.dart';
 import 'theme/app_theme.dart';
+import 'data/data_store.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -21,6 +22,7 @@ Future<void> main() async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   Session.instance.start();
+  DataStore.instance.bindTo(Session.instance);
   runApp(const PiggeryWebApp());
 }
 

@@ -1,0 +1,365 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../theme/app_theme.dart';
+import '../utils/num_format.dart';
+
+/// One column of an [AppTable].
+class TableColumn<T> {
+  const TableColumn({
+    required this.label,
+    required this.width,
+    required this.cell,
+    this.sortKey,
+    this.numeric = false,
+    this.grow = false,
+    this.sortable = false,
+  });
+
+  /// Header text. Shown in capitals, like RE's mono labels.
+  final String label;
+  final double width;
+
+  /// What to draw in this column for one row.
+  final Widget Function(T row) cell;
+
+  /// What to sort by. Null = this column can't be sorted. Return a
+  /// lowercase string for text so "achieng" and "Bett" sort A–Z.
+  final Comparable<Object>? Function(T row)? sortKey;
+
+  /// Numbers line up on the right.
+  final bool numeric;
+
+  /// Takes any spare width when the table is narrower than the screen.
+  final bool grow;
+
+  /// Clickable even without a [sortKey]: for tables where the PAGE does
+  /// the sorting (see [AppTable.onHeaderTap]).
+  final bool sortable;
+
+  bool get canSort => sortKey != null || sortable;
+}
+
+/// The app's table: every row scrollable (only the visible ones are
+/// drawn), a header that stays put, click a header to sort, a "#" column
+/// like the phone's Excel exports. Built for thousands of rows.
+///
+/// Why not Flutter's DataTable: it builds every row up front, which
+/// stutters in a browser at ~1,800 farmers. ListView.builder with a fixed
+/// row height only builds what's on screen.
+class AppTable<T> extends StatefulWidget {
+  const AppTable({
+    super.key,
+    required this.columns,
+    required this.rows,
+    this.initialSort,
+    this.initialAscending = true,
+    this.emptyText = 'Nothing to show for these filters.',
+    this.onHeaderTap,
+    this.sortedColumn,
+    this.sortAscending = true,
+  });
+
+  final List<TableColumn<T>> columns;
+  final List<T> rows;
+
+  /// Index into [columns] to sort by at first.
+  final int? initialSort;
+  final bool initialAscending;
+  final String emptyText;
+
+  /// Set this when the PAGE sorts the rows (e.g. Farmers' "Sort by"
+  /// menu). The table then shows [rows] exactly as given, reports header
+  /// clicks here, and draws the arrow on [sortedColumn]. Left null, the
+  /// table sorts by itself with each column's [TableColumn.sortKey].
+  final ValueChanged<int>? onHeaderTap;
+  final int? sortedColumn;
+  final bool sortAscending;
+
+  bool get _pageSorts => onHeaderTap != null;
+
+  static const rowHeight = 36.0;
+  static const headerHeight = 40.0;
+  static const _indexWidth = 64.0;
+
+  @override
+  State<AppTable<T>> createState() => _AppTableState<T>();
+}
+
+class _AppTableState<T> extends State<AppTable<T>> {
+  late int? _sortCol = widget.initialSort;
+  late bool _ascending = widget.initialAscending;
+
+  final _hScroll = ScrollController();
+  final _vScroll = ScrollController();
+
+  // The sorted rows, remembered so a hover or a scroll doesn't re-sort
+  // 1,800 rows. Re-sorted only when the rows or the sort change.
+  List<T>? _sorted;
+  List<T>? _sortedFrom;
+  (int?, bool)? _sortedBy;
+
+  @override
+  void dispose() {
+    _hScroll.dispose();
+    _vScroll.dispose();
+    super.dispose();
+  }
+
+  List<T> get _rows {
+    if (widget._pageSorts) return widget.rows;
+    final by = (_sortCol, _ascending);
+    if (_sorted != null && identical(_sortedFrom, widget.rows) && _sortedBy == by) {
+      return _sorted!;
+    }
+    final list = List<T>.of(widget.rows);
+    final key = _sortCol == null ? null : widget.columns[_sortCol!].sortKey;
+    if (key != null) {
+      list.sort((a, b) {
+        final ka = key(a), kb = key(b);
+        // Blanks always go to the bottom, whichever way you sort: you want
+        // the real values first in both directions.
+        if (ka == null && kb == null) return 0;
+        if (ka == null) return 1;
+        if (kb == null) return -1;
+        final c = ka.compareTo(kb);
+        return _ascending ? c : -c;
+      });
+    }
+    _sorted = list;
+    _sortedFrom = widget.rows;
+    _sortedBy = by;
+    return list;
+  }
+
+  void _tapHeader(int i) {
+    if (!widget.columns[i].canSort) return;
+    if (widget._pageSorts) {
+      widget.onHeaderTap!(i);
+      return;
+    }
+    setState(() {
+      if (_sortCol == i) {
+        _ascending = !_ascending;
+      } else {
+        _sortCol = i;
+        // Numbers start biggest-first (top farms); text starts A–Z.
+        _ascending = !widget.columns[i].numeric;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = _rows;
+    final cols = widget.columns;
+
+    return LayoutBuilder(builder: (context, constraints) {
+      // Fixed widths, with any spare screen width shared by the "grow"
+      // columns, so a wide monitor doesn't leave a blank strip on the right.
+      final natural = AppTable._indexWidth + cols.fold<double>(0, (s, c) => s + c.width);
+      final spare = math.max(0.0, constraints.maxWidth - natural);
+      final growers = cols.where((c) => c.grow).length;
+      double widthOf(TableColumn<T> c) =>
+          c.width + (c.grow && growers > 0 ? spare / growers : 0);
+      final total = math.max(natural, constraints.maxWidth);
+
+      return Scrollbar(
+        controller: _hScroll,
+        thumbVisibility: true,
+        notificationPredicate: (n) => n.depth == 0,
+        child: SingleChildScrollView(
+          controller: _hScroll,
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(
+            width: total,
+            child: Column(
+              children: [
+                _header(cols, widthOf),
+                Expanded(
+                  child: rows.isEmpty
+                      ? Center(
+                          child: Text(widget.emptyText, style: AppText.cardSubtitle),
+                        )
+                      : Scrollbar(
+                          controller: _vScroll,
+                          thumbVisibility: true,
+                          child: ListView.builder(
+                            controller: _vScroll,
+                            itemCount: rows.length,
+                            itemExtent: AppTable.rowHeight,
+                            itemBuilder: (context, i) =>
+                                _Row(index: i, cells: [
+                                  for (final c in cols)
+                                    _Cell(width: widthOf(c), numeric: c.numeric, child: c.cell(rows[i])),
+                                ]),
+                          ),
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    });
+  }
+
+  Widget _header(List<TableColumn<T>> cols, double Function(TableColumn<T>) widthOf) {
+    return Container(
+      height: AppTable.headerHeight,
+      decoration: const BoxDecoration(
+        color: AppColors.page,
+        border: Border(bottom: BorderSide(color: AppColors.line)),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: AppTable._indexWidth,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 20),
+              child: Text('#', style: AppText.eyebrow.copyWith(fontSize: 11.5)),
+            ),
+          ),
+          for (var i = 0; i < cols.length; i++)
+            SizedBox(
+              width: widthOf(cols[i]),
+              child: _HeaderCell(
+                label: cols[i].label,
+                numeric: cols[i].numeric,
+                sortable: cols[i].canSort,
+                sortedAscending: widget._pageSorts
+                    ? (widget.sortedColumn == i ? widget.sortAscending : null)
+                    : (_sortCol == i ? _ascending : null),
+                onTap: () => _tapHeader(i),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeaderCell extends StatelessWidget {
+  const _HeaderCell({
+    required this.label,
+    required this.numeric,
+    required this.sortable,
+    required this.sortedAscending,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool numeric;
+  final bool sortable;
+
+  /// null = not the sorted column.
+  final bool? sortedAscending;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = sortedAscending != null;
+    final text = Text(
+      label.toUpperCase(),
+      overflow: TextOverflow.ellipsis,
+      style: AppText.eyebrow.copyWith(
+        fontSize: 11.5,
+        letterSpacing: 1.4,
+        color: active ? AppColors.ink : AppColors.muted,
+      ),
+    );
+    final arrow = Icon(
+      sortedAscending == false ? Icons.arrow_downward : Icons.arrow_upward,
+      size: 14,
+      color: active ? AppColors.red : Colors.transparent,
+    );
+
+    return InkWell(
+      onTap: sortable ? onTap : null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          mainAxisAlignment: numeric ? MainAxisAlignment.end : MainAxisAlignment.start,
+          children: numeric
+              ? [arrow, const SizedBox(width: 4), Flexible(child: text)]
+              : [Flexible(child: text), const SizedBox(width: 4), arrow],
+        ),
+      ),
+    );
+  }
+}
+
+class _Row extends StatefulWidget {
+  const _Row({required this.index, required this.cells});
+
+  final int index;
+  final List<Widget> cells;
+
+  @override
+  State<_Row> createState() => _RowState();
+}
+
+class _RowState extends State<_Row> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: Container(
+        decoration: BoxDecoration(
+          color: _hover ? AppColors.inputFill : AppColors.white,
+          border: const Border(bottom: BorderSide(color: AppColors.line)),
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: AppTable._indexWidth,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 20),
+                // The row number AFTER sorting, like the phone's exports.
+                child: Text(fmtInt(widget.index + 1),
+                    style: const TextStyle(fontFamily: kMono, fontSize: 12.5, color: AppColors.faint)),
+              ),
+            ),
+            ...widget.cells,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Cell extends StatelessWidget {
+  const _Cell({required this.width, required this.numeric, required this.child});
+
+  final double width;
+  final bool numeric;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: width,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Align(
+          alignment: numeric ? Alignment.centerRight : Alignment.centerLeft,
+          child: DefaultTextStyle.merge(
+            overflow: TextOverflow.ellipsis,
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: 14,
+              color: AppColors.ink,
+              // Mono digits line up down the column.
+              fontFamily: numeric ? kMono : null,
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
