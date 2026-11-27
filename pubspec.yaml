@@ -28,6 +28,9 @@ dependencies:
   # work. The phone app doesn't need this; a website does.
   go_router: ^18.1.4
 
+  pdf: ^3.13.1
+  printing: ^5.15.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

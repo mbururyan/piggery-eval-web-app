@@ -34,10 +34,6 @@ class MenuChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Text(label,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 14.5, color: AppColors.ink));
-
     return PopupMenuButton<String>(
       tooltip: tooltip,
       position: PopupMenuPosition.under,
@@ -52,30 +48,57 @@ class MenuChip extends StatelessWidget {
             child: Text(label, style: const TextStyle(fontSize: 14)),
           ),
       ],
-      child: Container(
-        height: 42,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: BoxDecoration(
-          color: AppColors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: active ? AppColors.ink : AppColors.inputBorder,
-            width: active ? 1.2 : 1,
-          ),
+      child: ChipFace(icon: icon, label: label, active: active, expand: expand),
+    );
+  }
+}
+
+/// What a chip LOOKS like, with no behaviour: an icon, a label and ▾ in a
+/// bordered box. MenuChip wraps it in a popup list; the date chip wraps it
+/// in its calendar dropdown. One look, two behaviours.
+class ChipFace extends StatelessWidget {
+  const ChipFace({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.active = false,
+    this.expand = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool active;
+  final bool expand;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Text(label,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 14.5, color: AppColors.ink));
+
+    return Container(
+      height: 42,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: active ? AppColors.ink : AppColors.inputBorder,
+          width: active ? 1.2 : 1,
         ),
-        child: Row(
-          mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
-          children: [
-            Icon(icon, size: 18, color: active ? AppColors.ink : AppColors.muted),
-            const SizedBox(width: 8),
-            if (expand)
-              Expanded(child: text)
-            else
-              ConstrainedBox(constraints: const BoxConstraints(maxWidth: 200), child: text),
-            const SizedBox(width: 6),
-            const Icon(Icons.expand_more, size: 18, color: AppColors.muted),
-          ],
-        ),
+      ),
+      child: Row(
+        mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+        children: [
+          Icon(icon, size: 18, color: active ? AppColors.ink : AppColors.muted),
+          const SizedBox(width: 8),
+          if (expand)
+            Expanded(child: text)
+          else
+            ConstrainedBox(constraints: const BoxConstraints(maxWidth: 220), child: text),
+          const SizedBox(width: 6),
+          const Icon(Icons.expand_more, size: 18, color: AppColors.muted),
+        ],
       ),
     );
   }

@@ -35,6 +35,12 @@ class XCell {
   static XCell number(int? v, {bool bold = false}) =>
       v == null ? empty : XCell(IntCellValue(v), bold ? XStyles.bold : null);
 
+  /// A figure that may have decimals (4.5 % mortality, 7.2 kg). Whole
+  /// numbers stay whole, so "12" doesn't show as "12.0". Null stays blank.
+  static XCell figure(num? v) => v == null
+      ? empty
+      : (v == v.roundToDouble() ? XCell(IntCellValue(v.round())) : XCell(DoubleCellValue(v.toDouble())));
+
   /// A real Excel date (sorts and filters as a date), shown "27 Nov 2026".
   static XCell date(DateTime? d) => d == null
       ? empty

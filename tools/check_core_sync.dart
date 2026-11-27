@@ -27,6 +27,7 @@ const files = [
   'utils/validators.dart',
   'services/projections.dart',
   'services/analytics.dart',
+  'services/pdf_report.dart',
 ];
 
 /// The phone app, beside piggery_web in the same outer folder.

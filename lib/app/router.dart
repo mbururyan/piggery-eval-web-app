@@ -1,12 +1,15 @@
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
+import '../screens/farmers/farmer_detail_page.dart';
 import '../screens/farmers/farmers_page.dart';
 import '../screens/loading_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/not_found_page.dart';
 import '../screens/placeholder_page.dart';
 import '../screens/shell/app_shell.dart';
+import '../screens/visits/visit_detail_page.dart';
+import '../screens/visits/visits_page.dart';
 import '../services/session.dart';
 import 'nav.dart';
 
@@ -50,6 +53,10 @@ GoRouter buildRouter(Session session) {
               // for another and hands it the wrong state.
               pageBuilder: (_, state) => NoTransitionPage(
                   key: state.pageKey, child: _pageFor(item)),
+              // Detail pages are CHILDREN of their list (/farmers/<id>), so
+              // the list stays underneath in the page stack: Back returns
+              // to it with its search, scroll and sort exactly as left.
+              routes: _detailRoutes(item.path),
             ),
         ],
       ),
@@ -57,10 +64,50 @@ GoRouter buildRouter(Session session) {
   );
 }
 
+/// The pages that open from a list row.
+///  /farmers/<id>                  a farmer
+///  /farmers/<id>/visits/<vid>     a visit opened from that farmer's
+///                                 history (Back returns to the farmer)
+///  /visits/<vid>                  a visit opened from the Visits list
+List<RouteBase> _detailRoutes(String listPath) => switch (listPath) {
+      '/farmers' => [
+          GoRoute(
+            path: ':id',
+            pageBuilder: (_, state) => NoTransitionPage(
+              key: state.pageKey,
+              child: FarmerDetailPage(farmerId: state.pathParameters['id']!),
+            ),
+            routes: [
+              GoRoute(
+                path: 'visits/:vid',
+                pageBuilder: (_, state) => NoTransitionPage(
+                  key: state.pageKey,
+                  child: VisitDetailPage(
+                    visitId: state.pathParameters['vid']!,
+                    fromFarmerId: state.pathParameters['id'],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      '/visits' => [
+          GoRoute(
+            path: ':vid',
+            pageBuilder: (_, state) => NoTransitionPage(
+              key: state.pageKey,
+              child: VisitDetailPage(visitId: state.pathParameters['vid']!),
+            ),
+          ),
+        ],
+      _ => const [],
+    };
+
 /// The real page for a sidebar item, or its "Coming soon" placeholder.
 /// One line per page as each step lands.
 Widget _pageFor(NavItem item) => switch (item.path) {
       '/farmers' => const FarmersPage(),
+      '/visits' => const VisitsPage(),
       _ => PlaceholderPage(item: item),
     };
 

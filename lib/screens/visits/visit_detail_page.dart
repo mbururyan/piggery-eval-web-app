@@ -1,0 +1,853 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/constants/visit_template.dart';
+import '../../core/models/farmer.dart';
+import '../../core/models/visit.dart';
+import '../../core/services/pdf_report.dart';
+import '../../core/utils/formatters.dart';
+import '../../data/visit_answers.dart';
+import '../../data/visit_facts.dart';
+import '../../export/download.dart';
+import '../../services/session.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/detail_bits.dart';
+import '../../widgets/score_text.dart';
+
+/// One visit, as a dashboard (layout B, chosen 27 Nov):
+///   facts on one line → a strip of headline numbers → the herd as a bar
+///   chart → every section as a card, two to a row → last visit's
+///   recommendations and this visit's.
+///
+/// Blanks are shown, not hidden (27 Nov: Ryan wants the page to "snitch"
+/// on the EO). A skipped section keeps its place as a grey "Not filled in"
+/// card; a half-filled one shows its blank questions as "Blank" rows. The
+/// EO's name is in the facts line only (once is enough, 27 Nov). All
+/// in grey: a blank is a gap to follow up, not a bad farm, so it never
+/// borrows the orange that means "failing".
+///
+/// Read-only. Correcting a visit comes in step 10.
+/// Opened as /visits/<id> or /farmers/<fid>/visits/<id>, so Back returns
+/// to wherever you came from.
+class VisitDetailPage extends StatefulWidget {
+  const VisitDetailPage({super.key, required this.visitId, this.fromFarmerId});
+
+  final String visitId;
+
+  /// Set when opened from a farmer's page: the back link says so.
+  final String? fromFarmerId;
+
+  @override
+  State<VisitDetailPage> createState() => _VisitDetailPageState();
+}
+
+class _VisitDetailPageState extends State<VisitDetailPage> {
+  // Made once, not per rebuild: a new stream on every build would re-read
+  // the document each time.
+  late final Stream<DocumentSnapshot<Map<String, dynamic>>> _visit =
+      FirebaseFirestore.instance.collection('visits').doc(widget.visitId).snapshots();
+
+  Stream<DocumentSnapshot<Map<String, dynamic>>>? _farmer;
+  String? _farmerId;
+
+  /// The farmer's live record, only for the phone number (a visit doesn't
+  /// store it). One document read.
+  Stream<DocumentSnapshot<Map<String, dynamic>>> _farmerFor(String id) {
+    if (_farmerId != id) {
+      _farmerId = id;
+      _farmer = FirebaseFirestore.instance.collection('farmers').doc(id).snapshots();
+    }
+    return _farmer!;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder(
+      stream: _visit,
+      builder: (context, snap) {
+        if (snap.hasError) return _message("Couldn't load this visit: ${snap.error}");
+        if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+        if (!snap.data!.exists) return _message('This visit no longer exists.');
+        final v = Visit.fromDoc(snap.data!);
+
+        return StreamBuilder(
+          stream: _farmerFor(v.farmerId),
+          builder: (context, fs) {
+            final farmer = (fs.data?.exists ?? false) ? Farmer.fromDoc(fs.data!) : null;
+            return _page(context, v, farmer);
+          },
+        );
+      },
+    );
+  }
+
+  Widget _message(String text) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: SelectableText(text, style: const TextStyle(color: AppColors.alert, fontSize: 14)),
+        ),
+      );
+
+  Widget _page(BuildContext context, Visit v, Farmer? farmer) {
+    final farmerPath = '/farmers/${v.farmerId}';
+
+    // The card grid, in the form's order. Last visit's review only if the
+    // EO marked any outcome; recommendations always (required to submit).
+    final reviewed = v.lastRecsReview.where((r) => r.outcome != null).toList();
+    final cards = <Widget>[
+      if (!v.isLegacy)
+        for (final s in gradedSections) _SectionCard(v, s),
+      if (!v.isLegacy && reviewed.isNotEmpty) _ReviewCard(reviewed),
+      if (!v.isLegacy) _RecsCard(v),
+    ];
+
+    return LayoutBuilder(builder: (context, c) {
+      final wide = c.maxWidth >= 900;
+      return SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(28, 12, 28, 32),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            BackLink(
+              label: widget.fromFarmerId != null ? 'Back to ${v.farmerName}' : 'Visits',
+              fallback: widget.fromFarmerId != null ? farmerPath : '/visits',
+            ),
+            const SizedBox(height: 4),
+            _TitleRow(v, phone: farmer?.mobile),
+            const SizedBox(height: 10),
+            _FactsLine(v, farmer, farmerPath: farmerPath),
+            const SizedBox(height: 16),
+            _KpiStrip(v, wide: wide),
+            const SizedBox(height: 16),
+            _PopulationCard(v),
+            const SizedBox(height: 16),
+            if (v.isLegacy)
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(color: AppColors.white, borderRadius: BorderRadius.circular(12)),
+                child: const Text(
+                  'Imported from the old app / paper: only the herd count was captured, '
+                  'so there are no answers to show and no score.',
+                  style: TextStyle(fontSize: 14, color: AppColors.inkSoft),
+                ),
+              )
+            else
+              _Pairs(cards, wide: wide),
+          ],
+        ),
+      );
+    });
+  }
+}
+
+// ───────────────────────────── header ────────────────────────────────────
+
+class _TitleRow extends StatelessWidget {
+  const _TitleRow(this.v, {this.phone});
+
+  final Visit v;
+
+  /// The farmer's phone, printed on the report (a visit doesn't store it).
+  final String? phone;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Flexible(
+          child: Text('Visit · ${Formatters.date(v.visitDate)}', style: AppText.pageTitle.copyWith(fontSize: 26)),
+        ),
+        const SizedBox(width: 12),
+        if (v.isLegacy) const Pill('Legacy', fg: AppColors.muted, bg: AppColors.page),
+        if (v.isDraft) const Pill('Draft: not submitted yet', fg: AppColors.amberText, bg: AppColors.amberTint),
+        const Spacer(),
+        // Admins only: EOs can't pull anything out of the web app (Ryan,
+        // step 3). Their PDFs come from the phone.
+        if (Session.instance.isAdmin) _PdfButton(v, phone: phone),
+      ],
+    );
+  }
+}
+
+/// Downloads the farmer's report: the PHONE's own builder, copied byte for
+/// byte into lib/core/services (tool/check_core_sync.dart watches it), so
+/// the office gets exactly the PDF the farmer got. Only the last step
+/// differs: the phone shares it, the browser downloads it.
+class _PdfButton extends StatefulWidget {
+  const _PdfButton(this.v, {this.phone});
+
+  final Visit v;
+  final String? phone;
+
+  @override
+  State<_PdfButton> createState() => _PdfButtonState();
+}
+
+class _PdfButtonState extends State<_PdfButton> {
+  bool _busy = false;
+
+  Future<void> _download() async {
+    setState(() => _busy = true);
+    try {
+      // First click takes a second or two: the fonts and lockup load once,
+      // then PdfReport keeps them for the rest of the session.
+      final bytes = await PdfReport.build(widget.v, phone: widget.phone);
+      downloadBytes(bytes, PdfReport.filenameFor(widget.v), mime: 'application/pdf');
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Couldn't make the PDF: $e")));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // A draft isn't finished, so there's no report yet (as on the phone).
+    final draft = widget.v.isDraft;
+    return Tooltip(
+      message: draft ? 'Drafts have no report until the EO submits' : "The farmer's report, as sent from the phone",
+      child: FilledButton.icon(
+        onPressed: draft || _busy ? null : _download,
+        style: FilledButton.styleFrom(backgroundColor: AppColors.green, minimumSize: const Size(96, 44)),
+        icon: _busy
+            ? const SizedBox(
+                width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+            : const Icon(Icons.download, size: 18),
+        label: Text(_busy ? 'Making PDF…' : 'Download PDF'),
+      ),
+    );
+  }
+}
+
+/// Date, farmer, location, PF, phone, evaluator (the phone's and PDF's
+/// order), then what only the office cares about: source, submitted,
+/// edits. One wrapping line instead of a card: it's context, not content.
+class _FactsLine extends StatelessWidget {
+  const _FactsLine(this.v, this.farmer, {required this.farmerPath});
+
+  final Visit v;
+  final Farmer? farmer;
+  final String farmerPath;
+
+  @override
+  Widget build(BuildContext context) {
+    // As recorded on the day (copied onto the visit), not where the
+    // farmer is now.
+    final place = [v.county, v.subcounty].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
+    final phone = farmer?.mobile ?? '';
+    const value = TextStyle(fontSize: 14, color: AppColors.ink);
+    const mono = TextStyle(fontFamily: kMono, fontSize: 14, color: AppColors.ink);
+
+    Widget fact(String label, Widget child) => Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: const TextStyle(fontSize: 13.5, color: AppColors.muted)),
+            const SizedBox(width: 6),
+            child,
+          ],
+        );
+
+    return Wrap(
+      spacing: 22,
+      runSpacing: 6,
+      children: [
+        fact('Date', Text(Formatters.date(v.visitDate), style: value)),
+        fact(
+          'Farmer',
+          InkWell(
+            onTap: () => context.go(farmerPath),
+            child: Text(v.farmerName,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.red,
+                  decoration: TextDecoration.underline,
+                  decorationColor: AppColors.redBorder,
+                )),
+          ),
+        ),
+        fact('Location', Text(place.isEmpty ? '—' : place, style: value)),
+        fact(
+          'PF',
+          v.pfNumber == null
+              ? const Text('NA', style: TextStyle(fontFamily: kMono, fontSize: 14, color: AppColors.alert))
+              : SelectableText(v.pfNumber!, style: mono),
+        ),
+        fact('Phone', phone.isEmpty ? const Text('—', style: value) : SelectableText(phone, style: mono)),
+        fact('Evaluator', Text(v.eoName.isEmpty ? '—' : v.eoName, style: value)),
+        fact('Source', Text(v.isLegacy ? 'Legacy import' : 'Phone app', style: value)),
+        fact('Submitted', Text(v.submittedAt == null ? '—' : Formatters.date(v.submittedAt), style: value)),
+        fact(
+          'Edited after submit',
+          Text(
+            v.editCount == 0 ? 'No' : '${v.editCount} ${v.editCount == 1 ? 'time' : 'times'}',
+            style: value.copyWith(color: v.editCount == 0 ? AppColors.ink : AppColors.amberText),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ───────────────────────────── headline numbers ──────────────────────────
+
+class _KpiStrip extends StatelessWidget {
+  const _KpiStrip(this.v, {required this.wide});
+
+  final Visit v;
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) {
+    final tiles = v.isLegacy ? _legacyTiles() : _tiles();
+    if (wide) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final (i, t) in tiles.indexed) ...[
+            if (i > 0) const SizedBox(width: 10),
+            Expanded(child: t),
+          ],
+        ],
+      );
+    }
+    // Narrow window: three to a row.
+    return LayoutBuilder(builder: (context, c) {
+      final w = (c.maxWidth - 20) / 3;
+      return Wrap(spacing: 10, runSpacing: 10, children: [for (final t in tiles) SizedBox(width: w, child: t)]);
+    });
+  }
+
+  List<Widget> _tiles() {
+    final sc = v.score;
+    final pct = v.scorePct;
+    final rating = Rating.of(pct);
+    final colour = ScoreText.colorFor(pct);
+
+    // Counted on the seven graded sections (data/visit_answers.dart), the
+    // same numbers the Excel export carries.
+    final (answered, total) = v.questionCount;
+    final blank = total - answered;
+    final skipped = v.skippedSections.length;
+    final filled = gradedSections.length - skipped;
+
+    return [
+      _Tile('VISIT SCORE', pct == null ? '—' : '$pct%', colour: colour, caption: sc.of == 0 ? null : '$sc good'),
+      _Tile('RATING', rating?.label ?? '—', colour: colour),
+      _Tile('QUESTIONS ANSWERED', '$answered of $total', caption: blank == 0 ? 'none blank' : '$blank blank'),
+      _Tile('SECTIONS FILLED', '$filled of ${gradedSections.length}',
+          caption: skipped == 0 ? 'none skipped' : '$skipped skipped'),
+      _Tile('TOTAL PIGS', '${v.totalPigs ?? '—'}', caption: v.sows == null ? null : '${v.sows} sows'),
+      _Tile('RECOMMENDATIONS', '${v.recommendations.length}'),
+    ];
+  }
+
+  List<Widget> _legacyTiles() => [
+        const _Tile('VISIT SCORE', '—', colour: AppColors.faint),
+        const _Tile('RATING', '—', colour: AppColors.faint),
+        const _Tile('QUESTIONS ANSWERED', '—', colour: AppColors.faint),
+        const _Tile('SECTIONS FILLED', 'Herd only', colour: AppColors.faint),
+        _Tile('TOTAL PIGS', '${v.totalPigs ?? '—'}', caption: v.sows == null ? null : '${v.sows} sows'),
+        const _Tile('RECOMMENDATIONS', '—', colour: AppColors.faint),
+      ];
+}
+
+class _Tile extends StatelessWidget {
+  const _Tile(this.label, this.value, {this.colour = AppColors.ink, this.caption});
+
+  final String label;
+  final String value;
+  final Color colour;
+  final String? caption;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.eyebrow.copyWith(fontSize: 10.5)),
+          const SizedBox(height: 6),
+          Text(value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontFamily: kMono, fontSize: 22, fontWeight: FontWeight.w500, color: colour)),
+          // Always a caption line (blank if none) so the tiles stay level.
+          const SizedBox(height: 2),
+          Text(caption ?? ' ', style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+        ],
+      ),
+    );
+  }
+}
+
+// ───────────────────────────── population ────────────────────────────────
+
+/// Sows, gilts, boars as numbers; growing pigs as bars by age, the shape
+/// the projections read (a tall 4–5 bar = pigs ready in about two months).
+class _PopulationCard extends StatelessWidget {
+  const _PopulationCard(this.v);
+
+  final Visit v;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = v.section(VisitSection.population) ?? const <String, dynamic>{};
+    int n(String k) => (d[k] as num?)?.toInt() ?? 0;
+    final remark = (d['remark'] as String?)?.trim() ?? '';
+    final (blank, _) = v.blanksIn(VisitSection.population);
+
+    return _TopCard(
+      strip: AppColors.inputBorder,
+      title: 'Population',
+      trailing: Text('${v.totalPigs ?? 0} pigs', style: const TextStyle(fontFamily: kMono, fontSize: 15)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Only on drafts and odd old visits: submitted ones always
+          // have a full Population (it's required).
+          if (blank.isNotEmpty && !v.isLegacy)
+            _BlankNote(v, blank, PopulationTemplate.allKeys.length, names: true),
+          LayoutBuilder(builder: (context, c) {
+            final stock = Row(
+              children: [
+                for (final (i, (key, label)) in PopulationTemplate.stock.indexed) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  Expanded(child: StatCell('${n(key)}', label)),
+                ],
+              ],
+            );
+            final bars = _HerdBars([for (final (key, label) in PopulationTemplate.bands) (label, n(key))]);
+            if (c.maxWidth < 700) return Column(children: [stock, const SizedBox(height: 14), bars]);
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                SizedBox(width: 300, child: stock),
+                const SizedBox(width: 24),
+                Expanded(child: bars),
+              ],
+            );
+          }),
+          if (remark.isNotEmpty) _Remark(remark),
+        ],
+      ),
+    );
+  }
+}
+
+/// A plain bar chart, drawn with boxes: eight bars don't need a chart
+/// package. Brand red, because it's a count, not a good/bad status.
+class _HerdBars extends StatelessWidget {
+  const _HerdBars(this.bands);
+
+  final List<(String label, int count)> bands;
+
+  static const _maxBar = 80.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final top = bands.fold<int>(0, (m, b) => b.$2 > m ? b.$2 : m);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        for (final (i, (label, count)) in bands.indexed) ...[
+          if (i > 0) const SizedBox(width: 6),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('$count', style: const TextStyle(fontFamily: kMono, fontSize: 12, color: AppColors.inkSoft)),
+                const SizedBox(height: 3),
+                Container(
+                  // A zero still gets a hairline so the slot reads as "0",
+                  // not as missing.
+                  height: top == 0 ? 2 : (count / top * _maxBar).clamp(2, _maxBar).toDouble(),
+                  decoration: BoxDecoration(
+                    color: count == 0 ? AppColors.line : AppColors.red,
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(label, style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+// ───────────────────────────── section cards ─────────────────────────────
+
+/// One section. Three looks:
+///  • filled: strip and score in the score's colour, every answer;
+///  • part-filled: every question in order, unanswered ones as grey
+///    "Blank" rows, plus a grey note counting them and naming the EO;
+///  • skipped: a slim grey card naming the EO who left it empty.
+class _SectionCard extends StatelessWidget {
+  const _SectionCard(this.v, this.s);
+
+  final Visit v;
+  final VisitSection s;
+
+  @override
+  Widget build(BuildContext context) {
+    final (blank, total) = v.blanksIn(s);
+
+    if (v.stateOf(s) == SectionState.notStarted) {
+      return _TopCard(
+        strip: AppColors.line,
+        title: s.label,
+        titleColour: AppColors.faint,
+        background: AppColors.inputFill,
+        trailing: const Text('—', style: TextStyle(fontFamily: kMono, fontSize: 15, color: AppColors.faint)),
+        child: Text(
+          v.isDraft ? 'Not filled in yet' : 'Not filled in',
+          style: const TextStyle(fontSize: 13.5, color: AppColors.muted),
+        ),
+      );
+    }
+
+    final d = v.section(s) ?? const <String, dynamic>{};
+    final sc = v.scoreOf(s);
+    final scored = sc != null && sc.of > 0;
+    // sc! is safe: `scored` already checked it isn't null (a bool held in
+    // a variable doesn't let Dart see that by itself).
+    final colour = scored ? toneColors(sc!.tone).$1 : AppColors.inputBorder;
+    final remark = (d['remark'] as String?)?.trim() ?? '';
+
+    return _TopCard(
+      strip: colour,
+      title: s.label,
+      trailing: Text(scored ? '$sc' : '',
+          style: TextStyle(fontFamily: kMono, fontSize: 15, fontWeight: FontWeight.w600, color: colour)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (blank.isNotEmpty) _BlankNote(v, blank, total),
+          ...switch (s) {
+            VisitSection.production => _production(d),
+            VisitSection.breeding => _breeding(d),
+            _ => _checklist(VisitTemplates.checklistFor(s)!, d),
+          },
+          if (remark.isNotEmpty) _Remark(remark),
+        ],
+      ),
+    );
+  }
+
+  // EVERY question, in the form's order, blanks included as "Blank"
+  // (27 Nov, Ryan): the office sees exactly where the EO stopped, and the
+  // card reads like the paper form. Skipped sections stay slim instead.
+  List<Widget> _checklist(ChecklistTemplate t, Map<String, dynamic> d) => [
+        for (final r in t.rows)
+          if (t.optionFor(r, d[r.id]) case final o?)
+            _Answer(r.label, o.label, toneColors(o.tone).$1)
+          else
+            _Answer.blank(r.label),
+      ];
+
+  List<Widget> _production(Map<String, dynamic> d) => [
+        for (final k in ProductionTemplate.kpis)
+          if (d[k.id] is num)
+            _Answer(
+              k.label,
+              '${fmtNum(d[k.id] as num)} ${k.unit}',
+              // Met its target: green; missed: orange; no target: ink.
+              switch (k.meets(d[k.id] as num?, v.targets[k.id])) {
+                true => AppColors.green,
+                false => AppColors.alert,
+                null => AppColors.ink,
+              },
+              note: _targetNote(k),
+            )
+          else
+            // The target still shows on a blank: it says what the EO
+            // should have asked about.
+            _Answer.blank(k.label, note: _targetNote(k)),
+      ];
+
+  /// "target 13" / "target ≤ 5": the visit's OWN target (copied when it
+  /// started), not today's setting. Null for figures with no target.
+  String? _targetNote(Kpi k) => !k.hasTarget || v.targets[k.id] == null
+      ? null
+      : 'target ${k.higherIsBetter ? '' : '≤ '}${fmtNum(v.targets[k.id]!)}';
+
+  List<Widget> _breeding(Map<String, dynamic> d) {
+    final breed = d['breed'] as String?;
+    final other = (d['breed_other'] as String?)?.trim() ?? '';
+    // Same test as visit_answers.dart: "Other" with no name typed is blank.
+    final breedBlank = breed == null || breed.isEmpty || (breed == 'Other' && other.isEmpty);
+    return [
+      breedBlank
+          ? _Answer.blank('Breed')
+          : _Answer('Breed', breed == 'Other' ? other : breed, AppColors.ink),
+      d['highest_parity'] is num
+          ? _Answer('Highest parity', '${d['highest_parity']}', AppColors.ink)
+          : _Answer.blank('Highest parity'),
+      for (final (id, label, scored) in BreedingTemplate.yesNoRows)
+        if (d[id] is bool)
+          _Answer(
+            label,
+            d[id] == true ? 'Yes' : 'No',
+            // An unscored practice (synchronisation, AI) answered No is
+            // amber, not orange: it isn't a failing (phone's rule).
+            d[id] == true ? AppColors.green : (scored ? AppColors.alert : AppColors.amberText),
+          )
+        else
+          _Answer.blank(label),
+    ];
+  }
+}
+
+/// "2 of 5 answered · 3 left blank". Grey on purpose
+/// (see the page comment). Section cards show the blank questions as rows,
+/// so the note only counts them; Population has no rows, so there it
+/// [names] them: "… : Sows, 0–1 months".
+class _BlankNote extends StatelessWidget {
+  const _BlankNote(this.v, this.blank, this.total, {this.names = false});
+
+  final Visit v;
+  final List<String> blank;
+  final int total;
+  final bool names;
+
+  @override
+  Widget build(BuildContext context) {
+    final by = v.isDraft ? 'not filled in yet' : 'left blank';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(color: AppColors.page, borderRadius: BorderRadius.circular(8)),
+      child: Text.rich(
+        TextSpan(
+          style: const TextStyle(fontSize: 12.5, color: AppColors.muted, height: 1.4),
+          children: [
+            TextSpan(text: '${total - blank.length} of $total answered · ${blank.length} $by'),
+            if (names) ...[
+              const TextSpan(text: ': '),
+              TextSpan(text: blank.join(', '), style: const TextStyle(color: AppColors.inkSoft)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Remark extends StatelessWidget {
+  const _Remark(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(top: 10),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: AppColors.page, borderRadius: BorderRadius.circular(10)),
+        child: Text('“$text”',
+            style: const TextStyle(fontSize: 13.5, fontStyle: FontStyle.italic, color: AppColors.inkSoft)),
+      );
+}
+
+/// "Question ......... Answer" with the answer in its colour.
+class _Answer extends StatelessWidget {
+  const _Answer(this.label, this.answer, this.colour, {this.note}) : isBlank = false;
+
+  /// An unanswered question: "Blank" in light grey, not bold, so it reads
+  /// as empty rather than as an answer.
+  const _Answer.blank(this.label, {this.note})
+      : answer = 'Blank',
+        colour = AppColors.faint,
+        isBlank = true;
+
+  final String label;
+  final String answer;
+  final Color colour;
+  final String? note;
+  final bool isBlank;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.line))),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          Expanded(child: Text(label, style: const TextStyle(fontSize: 13.5, color: AppColors.inkSoft))),
+          if (note != null)
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: Text(note!, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+            ),
+          Text(answer,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: isBlank ? FontWeight.w400 : FontWeight.w600,
+                color: colour,
+              )),
+        ],
+      ),
+    );
+  }
+}
+
+// ───────────────────────────── recommendations ───────────────────────────
+
+class _ReviewCard extends StatelessWidget {
+  const _ReviewCard(this.reviewed);
+
+  final List<RecReview> reviewed;
+
+  static const _outcomes = {
+    'done': ('Done', Tone.good),
+    'partly': ('Partly', Tone.warn),
+    'not_done': ('Not done', Tone.bad),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return _TopCard(
+      title: "Last visit's recommendations",
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final r in reviewed)
+            if (_outcomes[r.outcome] case final o?) _Answer(r.text, o.$1, toneColors(o.$2).$1),
+        ],
+      ),
+    );
+  }
+}
+
+class _RecsCard extends StatelessWidget {
+  const _RecsCard(this.v);
+
+  final Visit v;
+
+  @override
+  Widget build(BuildContext context) {
+    return _TopCard(
+      title: 'Recommendations',
+      child: v.recommendations.isEmpty
+          ? Text(v.isDraft ? 'None yet' : 'None this visit',
+              style: const TextStyle(fontSize: 14, color: AppColors.muted))
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final (i, r) in v.recommendations.indexed)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text('${i + 1}. $r', style: const TextStyle(fontSize: 14, height: 1.4)),
+                  ),
+              ],
+            ),
+    );
+  }
+}
+
+// ───────────────────────────── layout bits ───────────────────────────────
+
+/// Cards two to a row, each row as tall as its own taller card and both
+/// cards top-aligned: a skipped section's grey card stays short instead of
+/// stretching to match a long neighbour. One column on a narrow window.
+class _Pairs extends StatelessWidget {
+  const _Pairs(this.cards, {required this.wide});
+
+  final List<Widget> cards;
+  final bool wide;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!wide) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, c) in cards.indexed) ...[if (i > 0) const SizedBox(height: 14), c],
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < cards.length; i += 2) ...[
+          if (i > 0) const SizedBox(height: 16),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: cards[i]),
+              const SizedBox(width: 16),
+              // An odd card out leaves the right half empty, not stretched.
+              Expanded(child: i + 1 < cards.length ? cards[i + 1] : const SizedBox()),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// A white card with an optional coloured TOP edge (the layout-B look).
+/// Local to this page: the farmer page's DetailCard keeps its left strip.
+class _TopCard extends StatelessWidget {
+  const _TopCard({
+    required this.title,
+    required this.child,
+    this.trailing,
+    this.strip,
+    this.titleColour = AppColors.ink,
+    this.background = AppColors.white,
+  });
+
+  final String title;
+  final Widget child;
+  final Widget? trailing;
+  final Color? strip;
+  final Color titleColour;
+  final Color background;
+
+  @override
+  Widget build(BuildContext context) {
+    // Same trick as DetailCard: a one-sided border can't carry a radius,
+    // so the outer box rounds and clips, the inner one draws the strip.
+    return Container(
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: AppColors.line)),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(15),
+        child: Container(
+          decoration: BoxDecoration(
+            color: background,
+            border: strip == null ? null : Border(top: BorderSide(color: strip!, width: 4)),
+          ),
+          padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: Text(title, style: AppText.cardTitle.copyWith(fontSize: 17, color: titleColour))),
+                  if (trailing != null) trailing!,
+                ],
+              ),
+              const SizedBox(height: 10),
+              child,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

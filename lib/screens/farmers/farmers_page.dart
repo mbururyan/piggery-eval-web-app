@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/models/farmer.dart';
 import '../../core/utils/formatters.dart';
@@ -15,6 +16,7 @@ import '../../widgets/app_table.dart';
 import '../../widgets/list_page.dart';
 import '../../widgets/menu_chip.dart';
 import '../../widgets/score_text.dart';
+
 
 /// The chosen "Sort by", kept for the session (outside the page's state)
 /// so leaving Farmers and coming back doesn't reset it. Newest registered
@@ -168,7 +170,10 @@ class _FarmersPageState extends State<FarmersPage> {
         final option = _headerSort[columns[i].label];
         if (option != null) _sort.value = option;
       },
+      rowLink: (f) => '/farmers/${f.id}',
+      onRowTap: (f) => context.go('/farmers/${f.id}'),
       emptyText: _query.isEmpty ? 'No farmers match these filters.' : 'No farmers match "$_query".',
+      
     );
   }
 

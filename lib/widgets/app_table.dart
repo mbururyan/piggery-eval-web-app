@@ -1,9 +1,12 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../theme/app_theme.dart';
 import '../utils/num_format.dart';
+import '../utils/open_tab.dart';
 
 /// One column of an [AppTable].
 class TableColumn<T> {
@@ -59,6 +62,8 @@ class AppTable<T> extends StatefulWidget {
     this.onHeaderTap,
     this.sortedColumn,
     this.sortAscending = true,
+    this.rowLink,
+    this.onRowTap,
   });
 
   final List<TableColumn<T>> columns;
@@ -78,6 +83,12 @@ class AppTable<T> extends StatefulWidget {
   final bool sortAscending;
 
   bool get _pageSorts => onHeaderTap != null;
+
+  /// The app address a row opens (e.g. "/farmers/abc123"). With it, rows
+  /// are clickable like links: a click calls [onRowTap]; Ctrl+click,
+  /// Cmd+click or a middle-click opens [rowLink] in a new browser tab.
+  final String Function(T row)? rowLink;
+  final void Function(T row)? onRowTap;
 
   static const rowHeight = 36.0;
   static const headerHeight = 40.0;
@@ -189,8 +200,11 @@ class _AppTableState<T> extends State<AppTable<T>> {
                             controller: _vScroll,
                             itemCount: rows.length,
                             itemExtent: AppTable.rowHeight,
-                            itemBuilder: (context, i) =>
-                                _Row(index: i, cells: [
+                            itemBuilder: (context, i) => _Row(
+                                index: i,
+                                onTap: widget.onRowTap == null ? null : () => widget.onRowTap!(rows[i]),
+                                link: widget.rowLink?.call(rows[i]),
+                                cells: [
                                   for (final c in cols)
                                     _Cell(width: widthOf(c), numeric: c.numeric, child: c.cell(rows[i])),
                                 ]),
@@ -291,10 +305,12 @@ class _HeaderCell extends StatelessWidget {
 }
 
 class _Row extends StatefulWidget {
-  const _Row({required this.index, required this.cells});
+  const _Row({required this.index, required this.cells, this.onTap, this.link});
 
   final int index;
   final List<Widget> cells;
+  final VoidCallback? onTap;
+  final String? link;
 
   @override
   State<_Row> createState() => _RowState();
@@ -303,31 +319,62 @@ class _Row extends StatefulWidget {
 class _RowState extends State<_Row> {
   bool _hover = false;
 
+  /// Ctrl/Cmd held while clicking = "open in a new tab", as on any web link.
+  bool get _newTabKey =>
+      HardwareKeyboard.instance.isControlPressed || HardwareKeyboard.instance.isMetaPressed;
+
+  void _click() {
+    if (widget.link != null && _newTabKey) {
+      openInNewTab(widget.link!);
+    } else {
+      widget.onTap?.call();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final clickable = widget.onTap != null || widget.link != null;
+    final row = Container(
+      decoration: BoxDecoration(
+        color: _hover ? AppColors.inputFill : AppColors.white,
+        border: const Border(bottom: BorderSide(color: AppColors.line)),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: AppTable._indexWidth,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 20),
+              // The row number AFTER sorting, like the phone's exports.
+              child: Text(fmtInt(widget.index + 1),
+                  style: const TextStyle(fontFamily: kMono, fontSize: 12.5, color: AppColors.faint)),
+            ),
+          ),
+          ...widget.cells,
+        ],
+      ),
+    );
+
     return MouseRegion(
+      cursor: clickable ? SystemMouseCursors.click : MouseCursor.defer,
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
-      child: Container(
-        decoration: BoxDecoration(
-          color: _hover ? AppColors.inputFill : AppColors.white,
-          border: const Border(bottom: BorderSide(color: AppColors.line)),
-        ),
-        child: Row(
-          children: [
-            SizedBox(
-              width: AppTable._indexWidth,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 20),
-                // The row number AFTER sorting, like the phone's exports.
-                child: Text(fmtInt(widget.index + 1),
-                    style: const TextStyle(fontFamily: kMono, fontSize: 12.5, color: AppColors.faint)),
+      child: !clickable
+          ? row
+          // Listener for the middle button (a tap recogniser only sees the
+          // left one); GestureDetector for ordinary clicks.
+          : Listener(
+              onPointerDown: (e) {
+                if (e.buttons == kMiddleMouseButton && widget.link != null) {
+                  openInNewTab(widget.link!);
+                }
+              },
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _click,
+                child: row,
               ),
             ),
-            ...widget.cells,
-          ],
-        ),
-      ),
     );
   }
 }

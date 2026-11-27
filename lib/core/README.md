@@ -13,9 +13,11 @@ paths under `piggery_evaluator/lib/`:
 | utils/validators.dart            | utils/validators.dart            |
 | services/projections.dart        | services/projections.dart        |
 | services/analytics.dart          | services/analytics.dart          |
+| services/pdf_report.dart         | services/pdf_report.dart         |
 
 They hold the visit scoring, rating bands, projections, the Farmer and
-Visit models, FCL weeks, phone normalising and search tokens. The phone
+Visit models, FCL weeks, phone normalising, search tokens and the
+farmer's PDF report. The phone
 and the web must show the same number for the same data, so:
 
 1. **Never edit these files here.** Change the phone's file, then copy

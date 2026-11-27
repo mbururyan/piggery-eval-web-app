@@ -27,3 +27,11 @@ class ScoreText extends StatelessWidget {
     );
   }
 }
+
+/// An answer tone's (text, tint) colours, like the phone's toneColors:
+/// green for good, amber for warn, orange for bad.
+(Color, Color) toneColors(Tone t) => switch (t) {
+      Tone.good => (AppColors.green, AppColors.greenTint),
+      Tone.warn => (AppColors.amberText, AppColors.amberTint),
+      Tone.bad => (AppColors.alert, AppColors.alertTint),
+    };

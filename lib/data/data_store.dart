@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
 import '../core/models/farmer.dart';
+import '../core/models/visit.dart';
 import '../services/session.dart';
 import 'filters.dart';
 
@@ -19,7 +20,8 @@ class EoOption {
   final bool active;
 }
 
-/// The web app's live copy of the data every page works from.
+/// The web app's live copy of the data every page works from: farmers
+/// (all of them, or the EO's own) and visits (for the chosen dates).
 ///
 /// One listener per collection for the whole session, shared by every
 /// page, so moving between pages costs NO extra Firestore reads. Firestore
@@ -40,7 +42,14 @@ class DataStore extends ChangeNotifier {
 
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _farmerSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _userSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _visitSub;
   String? _boundUid;
+  WebUser? _user;
+
+  /// The date range the visits listener was opened for, as text, so a
+  /// filter change that doesn't move the dates (an EO or a county) doesn't
+  /// reopen it and re-read every visit.
+  String? _visitRangeKey;
 
   List<Farmer> _farmers = const [];
   List<EoOption> _eoUsers = const [];
@@ -52,6 +61,16 @@ class DataStore extends ChangeNotifier {
   String? farmersError;
 
   List<Farmer> get farmers => _farmers;
+
+  List<Visit> _visits = const [];
+
+  /// True until the first visits snapshot for the current dates arrives.
+  bool visitsLoading = true;
+  String? visitsError;
+
+  /// Counting visits in the chosen date range, newest first: submitted
+  /// ones and imported legacy ones. Drafts never count (handoff §4).
+  List<Visit> get visits => _visits;
 
   // ── derived lists for the filter bar, rebuilt when farmers change ────
 
@@ -95,6 +114,9 @@ class DataStore extends ChangeNotifier {
 
   void _start(WebUser user) {
     _boundUid = user.uid;
+    _user = user;
+    Filters.instance.addListener(_onFiltersChanged);
+    _subscribeVisits();
     farmersLoading = true;
     farmersError = null;
     notifyListeners();
@@ -147,11 +169,19 @@ class DataStore extends ChangeNotifier {
   }
 
   void _stop() {
+    Filters.instance.removeListener(_onFiltersChanged);
     _farmerSub?.cancel();
     _userSub?.cancel();
+    _visitSub?.cancel();
     _farmerSub = null;
     _userSub = null;
+    _visitSub = null;
     _boundUid = null;
+    _user = null;
+    _visits = const [];
+    _visitRangeKey = null;
+    visitsLoading = true;
+    visitsError = null;
     _farmers = const [];
     _eoUsers = const [];
     _eos = const [];
@@ -160,8 +190,61 @@ class DataStore extends ChangeNotifier {
     farmersLoading = true;
     farmersError = null;
     // Filters belong to a session: the next person starts clean.
-    Filters.instance.clear();
+    Filters.instance.resetAll();
     notifyListeners();
+  }
+
+  void _onFiltersChanged() {
+    final r = Filters.instance.visitRange();
+    final key = r == null ? 'all' : '${r.start.toIso8601String()}|${r.end.toIso8601String()}';
+    if (key != _visitRangeKey) _subscribeVisits();
+  }
+
+  /// (Re)opens the visits listener for the chosen dates.
+  ///
+  /// Only the dates go to Firestore; EO, county and sub-county are applied
+  /// in the browser (Filters.visit). That keeps it to ONE listener and,
+  /// for admins, no composite index. EOs add "eo_uid == me", which needs
+  /// one composite index (eo_uid + visit_date): if it's missing, the error
+  /// on the page carries Firestore's link that creates it in one click.
+  void _subscribeVisits() {
+    final user = _user;
+    if (user == null) return;
+    final range = Filters.instance.visitRange();
+    _visitRangeKey =
+        range == null ? 'all' : '${range.start.toIso8601String()}|${range.end.toIso8601String()}';
+
+    _visitSub?.cancel();
+    visitsLoading = true;
+    visitsError = null;
+    notifyListeners();
+
+    Query<Map<String, dynamic>> q = _db.collection('visits');
+    if (!user.isAdmin) q = q.where('eo_uid', isEqualTo: user.uid);
+    if (range != null) {
+      q = q
+          .where('visit_date', isGreaterThanOrEqualTo: Timestamp.fromDate(range.start))
+          .where('visit_date', isLessThan: Timestamp.fromDate(range.end));
+    }
+    _visitSub = q.snapshots().listen(
+      (snap) {
+        _visits = [
+          for (final d in snap.docs)
+            // The "counting" rule: submitted, or imported legacy (which may
+            // carry no status at all). Drafts are an EO's unfinished work.
+            if (d.data()['status'] == 'submitted' || d.data()['source'] == 'legacy')
+              Visit.fromDoc(d),
+        ]..sort((a, b) => b.visitDate.compareTo(a.visitDate));
+        visitsLoading = false;
+        visitsError = null;
+        notifyListeners();
+      },
+      onError: (Object e) {
+        visitsLoading = false;
+        visitsError = _friendly(e);
+        notifyListeners();
+      },
+    );
   }
 
   void _rebuildDerived() {

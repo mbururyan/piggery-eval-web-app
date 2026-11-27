@@ -16,7 +16,7 @@ class CountItem {
 
 /// The shared frame of every list page (layout B, chosen 27 Nov):
 ///
-///   [ Search ............ ] [Filters ①] [Sort ▾] [Export Excel]
+///   [ Search ......... ] [Dates ▾] [Filters ①] [Sort ▾] [Export Excel]
 ///   ┌ 287 FARMERS · 173 PENDING PF …                              ┐
 ///   │ table                                                        │
 ///
@@ -29,6 +29,7 @@ class ListPage extends StatelessWidget {
     required this.searchHint,
     required this.onSearchChanged,
     required this.body,
+    this.dates,
     this.sort,
     this.counts = const [],
     this.onExport,
@@ -42,6 +43,10 @@ class ListPage extends StatelessWidget {
 
   /// The table (or a loading / error message) under the counts strip.
   final Widget body;
+
+  /// The date chip, on pages about visits. Null on Farmers: a farmer
+  /// isn't "in" a month, their visits are.
+  final Widget? dates;
 
   /// A "Sort by" chip, or null for pages without one.
   final Widget? sort;
@@ -68,6 +73,7 @@ class ListPage extends StatelessWidget {
           Row(
             children: [
               Expanded(child: _SearchField(controller: searchController, hint: searchHint, onChanged: onSearchChanged)),
+              if (dates != null) ...[const SizedBox(width: 10), dates!],
               if (showFilters) ...[const SizedBox(width: 10), const FiltersButton()],
               if (sort != null) ...[const SizedBox(width: 10), sort!],
               if (canExport) ...[
