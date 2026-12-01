@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../data/data_store.dart';
 import '../../data/filters.dart';
@@ -72,4 +73,93 @@ String _scopeLine(bool isAdmin) {
     if (f.county != null) f.county!.isEmpty ? 'no location' : f.county!,
     if (f.subcounty != null) f.subcounty!,
   ].join(' · ');
+}
+
+/// The top bar for one record's page (a visit, 1 Dec, Ryan's pick 3 of 5):
+/// back arrow, what the page is about, a grey line of context, and the
+/// page's own actions on the right. It replaces both the section title
+/// ("Visits") and the page's own back link and title, so the page says
+/// what it is once instead of three times.
+///
+/// The page draws this itself (it knows the farmer's name and the date);
+/// [AppShell.drawsOwnTopBar] tells the shell to leave its bar out.
+class DetailTopBar extends StatelessWidget {
+  const DetailTopBar({
+    super.key,
+    required this.title,
+    required this.fallback,
+    this.backTooltip = 'Back',
+    this.subtitle,
+    this.badges = const [],
+    this.actions = const [],
+  });
+
+  final String title;
+
+  /// Where the back arrow goes when there's no page to go back to (the
+  /// page was opened from a link or a new tab).
+  final String fallback;
+  final String backTooltip;
+  final String? subtitle;
+
+  /// Small pills after the subtitle ("Legacy", "Draft").
+  final List<Widget> badges;
+
+  /// Buttons on the right (Download PDF).
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: Sidebar.headerHeight, // meets the sidebar's logo block, as TopBar does
+      padding: const EdgeInsets.only(left: 18, right: 28),
+      decoration: const BoxDecoration(
+        color: AppColors.page,
+        border: Border(bottom: BorderSide(color: AppColors.line)),
+      ),
+      child: Row(
+        children: [
+          Tooltip(
+            message: backTooltip,
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                shape: const CircleBorder(),
+                side: const BorderSide(color: AppColors.inputBorder),
+                backgroundColor: AppColors.white,
+                foregroundColor: AppColors.inkSoft,
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(38, 38),
+                fixedSize: const Size(38, 38),
+              ),
+              onPressed: () => context.canPop() ? context.pop() : context.go(fallback),
+              child: const Icon(Icons.arrow_back, size: 18),
+            ),
+          ),
+          const SizedBox(width: 14),
+          // A long farmer name gets more of the room than the grey line,
+          // and both cut off with "…" before they push the buttons away.
+          Flexible(
+            flex: 3,
+            child: Text(title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.pageTitle.copyWith(fontSize: 24)),
+          ),
+          if (subtitle != null) ...[
+            const SizedBox(width: 14),
+            Flexible(
+              flex: 2,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 4), // on the title's baseline
+                child: Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.pageSubtitle),
+              ),
+            ),
+          ],
+          for (final b in badges) ...[const SizedBox(width: 10), b],
+          const Spacer(),
+          for (final a in actions) ...[const SizedBox(width: 12), a],
+        ],
+      ),
+    );
+  }
 }

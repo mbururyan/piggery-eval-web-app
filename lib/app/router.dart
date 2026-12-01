@@ -15,6 +15,7 @@ import '../services/session.dart';
 import 'nav.dart';
 import '../screens/practices/practices_page.dart';
 import '../screens/herd_map/herd_map_page.dart';
+import '../screens/eo_performance/eo_performance_page.dart';
 
 /// Builds the app's router. Created once (in main.dart): a new GoRouter on
 /// every rebuild would throw away the browser history.
@@ -109,6 +110,7 @@ Widget _pageFor(NavItem item) => switch (item.path) {
       '/visits' => const VisitsPage(),
       '/practices' => const PracticesPage(),
       '/herd-map' => const HerdMapPage(),
+      '/eo-performance' => const EoPerformancePage(),
       _ => PlaceholderPage(item: item),
     };
 

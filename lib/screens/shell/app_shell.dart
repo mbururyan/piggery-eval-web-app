@@ -22,6 +22,11 @@ class AppShell extends StatelessWidget {
   /// still leaves the page room on a smaller window.
   static const _wideBreakpoint = 1100.0;
 
+  /// Pages that draw their own [DetailTopBar]: a visit, opened from
+  /// Visits (/visits/v1) or from a farmer (/farmers/f1/visits/v1).
+  static final _ownTopBar = RegExp(r'^/(visits/[^/]+|farmers/[^/]+/visits/[^/]+)/?$');
+  static bool drawsOwnTopBar(String location) => _ownTopBar.hasMatch(Uri.parse(location).path);
+
   @override
   Widget build(BuildContext context) {
     final item = navItemFor(location);
@@ -38,7 +43,7 @@ class AppShell extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    TopBar(title: item?.label ?? ''),
+                    if (!drawsOwnTopBar(location)) TopBar(title: item?.label ?? ''),
                     Expanded(child: child),
                   ],
                 ),

@@ -260,7 +260,7 @@ class _FarmersPageState extends State<FarmersPage> {
       TableColumn(
         label: 'Last visit',
         sortable: true,
-        width: 120,
+        width: 130,
         cell: (f) => f.summary?.lastVisitDate == null
             ? const Text('Never', style: muted)
             : Text(Formatters.date(f.summary!.lastVisitDate)),
@@ -268,7 +268,7 @@ class _FarmersPageState extends State<FarmersPage> {
       TableColumn(
         label: 'Visits',
         sortable: true,
-        width: 80,
+        width: 96,
         numeric: true,
         cell: (f) => Text(fmtInt(f.summary?.visitCount ?? 0)),
       ),
@@ -295,12 +295,12 @@ class _FarmersPageState extends State<FarmersPage> {
       TableColumn(
         label: 'Registered',
         sortable: true,
-        width: 120,
+        width: 132,
         cell: (f) => Text(Formatters.date(f.registeredAt)),
       ),
       TableColumn(
         label: 'Source',
-        width: 90,
+        width: 100,
         cell: (f) => Text(f.source == 'seed' ? 'Imported' : 'App', style: muted),
       ),
     ];

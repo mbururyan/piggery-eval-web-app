@@ -91,7 +91,9 @@ class AppTable<T> extends StatefulWidget {
   final void Function(T row)? onRowTap;
 
   static const rowHeight = 36.0;
-  static const headerHeight = 40.0;
+  /// Room for a two-line heading ("FARMS / VISITED") instead of cutting
+  /// it off with "…" (Ryan, 1 Dec).
+  static const headerHeight = 52.0;
   static const _indexWidth = 64.0;
 
   @override
@@ -274,12 +276,16 @@ class _HeaderCell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final active = sortedAscending != null;
+    // Wraps onto a second line at a space; only a third line would be cut.
     final text = Text(
       label.toUpperCase(),
+      maxLines: 2,
       overflow: TextOverflow.ellipsis,
+      textAlign: numeric ? TextAlign.right : TextAlign.left,
       style: AppText.eyebrow.copyWith(
         fontSize: 11.5,
-        letterSpacing: 1.4,
+        height: 1.25,
+        letterSpacing: 1.0,
         color: active ? AppColors.ink : AppColors.muted,
       ),
     );

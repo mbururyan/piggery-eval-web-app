@@ -41,9 +41,20 @@ enum VisitSection {
 
 // ───────────────────────────── answer tones ──────────────────────────────
 
-/// How an answer reads on screen: green, amber or orange. Only [good]
-/// answers earn a point in a section's score.
-enum Tone { good, warn, bad }
+/// How an answer reads on screen: green, amber or orange.
+///
+/// 30 Nov (EO feedback, "be a bit more generous"): green AND amber earn
+/// a point; only orange doesn't. So Housing "Fair" now counts like
+/// "Good". The colours stay different on purpose: the farmer still sees
+/// which things are only fair, it just isn't held against the score.
+enum Tone {
+  good,
+  warn,
+  bad;
+
+  /// Earns a point in a section's score.
+  bool get earns => this != bad;
+}
 
 /// The word for a visit's overall score, shown on the visit page and the
 /// farmer's PDF. Bands on the percentage (good answers out of scored
@@ -115,11 +126,17 @@ const _no = AnswerOption(false, 'No', Tone.bad);
 const _yesBad = AnswerOption(true, 'Yes', Tone.bad);
 const _noGood = AnswerOption(false, 'No', Tone.good);
 
+/// For rows that are recorded but not scored: "No" is amber, not
+/// orange, so it doesn't LOOK like a failing on the page or the PDF
+/// either (same as Breeding's AI row).
+const _noNeutral = AnswerOption(false, 'No', Tone.warn);
+
 // ───────────────────────────── checklists ────────────────────────────────
 
 /// One question in a checklist section.
 class ChecklistRow {
-  const ChecklistRow(this.id, this.label, {this.hint, this.options});
+  const ChecklistRow(this.id, this.label,
+      {this.hint, this.options, this.scored = true});
   final String id;
   final String label;
 
@@ -128,6 +145,10 @@ class ChecklistRow {
 
   /// Overrides the section's options for this row only (swill).
   final List<AnswerOption>? options;
+
+  /// False = kept for analysis but never counted in the score (30 Nov:
+  /// a farm that buys another feed brand isn't a worse farm).
+  final bool scored;
 }
 
 /// A section drawn by the shared checklist screen.
@@ -157,13 +178,16 @@ class ChecklistTemplate {
   bool isComplete(Map<String, dynamic>? data) =>
       data != null && rows.every((r) => optionFor(r, data[r.id]) != null);
 
-  /// Good (green) answers out of the questions ANSWERED (23 Nov: every
-  /// question can be skipped, and a skipped one isn't a fail). Amber
-  /// (Fair) earns nothing: it's shown, but it isn't good.
+  /// Green or amber answers out of the SCORED questions ANSWERED.
+  /// Skipped (blank) questions and unscored rows are left out of both
+  /// sides, so neither can pull a score down.
   Score score(Map<String, dynamic>? data) {
     if (data == null) return const Score(0, 0);
-    final given = rows.map((r) => optionFor(r, data[r.id])).whereType<AnswerOption>();
-    return Score(given.where((o) => o.tone == Tone.good).length, given.length);
+    final given = rows
+        .where((r) => r.scored)
+        .map((r) => optionFor(r, data[r.id]))
+        .whereType<AnswerOption>();
+    return Score(given.where((o) => o.tone.earns).length, given.length);
   }
 
   int answered(Map<String, dynamic>? data) => data == null
@@ -221,13 +245,17 @@ class VisitTemplates {
     section: VisitSection.feeds,
     options: [_yes, _no],
     rows: [
-      ChecklistRow('commercial', 'Commercial feeds'),
+      // Not scored (30 Nov): which feed a farm buys is data for the
+      // office, not a failing. "FCL feeds" stays scored on purpose (Ryan).
+      ChecklistRow('commercial', 'Commercial feeds',
+          options: [_yes, _noNeutral], scored: false),
       ChecklistRow('fcl_feeds', 'FCL feeds'),
       ChecklistRow('swill', 'Swill feeding',
           hint: 'ASF risk',
           options: [_yesBad, _noGood]),
       ChecklistRow('piglets_fed', 'Piglets fed (creep feed)'),
-      ChecklistRow('fcl_program', 'Follows FCL feeding programme'),
+      ChecklistRow('fcl_program', 'Follows FCL feeding programme',
+          options: [_yes, _noNeutral], scored: false),
       ChecklistRow('water_24_7', 'Water available 24/7'),
     ],
   );
@@ -383,12 +411,13 @@ class BreedingTemplate {
   static const breeds = ['Large White', 'Landrace', 'Duroc', 'Crossbreed', 'Other'];
 
   /// Yes/No rows. [scored] false = recorded but left out of the score
-  /// (synchronisation and AI are practices, not failings), so their No
-  /// shows amber rather than orange.
+  /// (synchronisation, AI and where the breeding stock came from are
+  /// practices, not failings), so their No shows amber rather than
+  /// orange. Source of breeds stopped scoring on 30 Nov (EO feedback).
   static const yesNoRows = <(String id, String label, bool scored)>[
-    ('source_fcl', 'Source of breeds: FCL', true),
+    ('source_fcl', 'Source of breeds: FCL', false),
     ('replacement_program', 'Replacement programme (45% of population)', true),
-    ('synchronization', 'Synchronisation done', false),
+    ('synchronization', 'Synchronisation done', true),
     ('uses_ai', 'Uses AI', false),
   ];
 

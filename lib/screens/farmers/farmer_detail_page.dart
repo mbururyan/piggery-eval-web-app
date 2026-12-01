@@ -327,7 +327,7 @@ class _History extends StatelessWidget {
                   ),
                   TableColumn(
                     label: 'Rating',
-                    width: 100,
+                    width: 108,
                     sortKey: (v) => v.scorePct,
                     cell: (v) => Text(Rating.of(v.scorePct)?.label ?? '—',
                         style: TextStyle(color: ScoreText.colorFor(v.scorePct))),
@@ -348,14 +348,14 @@ class _History extends StatelessWidget {
                   ),
                   TableColumn(
                     label: 'Recs',
-                    width: 70,
+                    width: 80,
                     numeric: true,
                     sortKey: (v) => v.recommendations.length,
                     cell: (v) => Text('${v.recommendations.length}'),
                   ),
                   TableColumn(
                     label: 'Source',
-                    width: 90,
+                    width: 108,
                     grow: !isAdmin,
                     sortKey: (v) => v.sourceLabel,
                     cell: (v) => Text(v.sourceLabel, style: const TextStyle(color: AppColors.faint)),

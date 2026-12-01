@@ -216,7 +216,7 @@ class _VisitsPageState extends State<VisitsPage> {
       ),
       TableColumn(
         label: 'Rating',
-        width: 100,
+        width: 110,
         sortKey: (v) => v.scorePct, // ranks the same way as the score
         cell: (v) {
           final r = Rating.of(v.scorePct);
@@ -250,14 +250,14 @@ class _VisitsPageState extends State<VisitsPage> {
       ),
       TableColumn(
         label: 'Recs',
-        width: 70,
+        width: 80,
         numeric: true,
         sortKey: (v) => v.recommendations.length,
         cell: (v) => Text('${v.recommendations.length}'),
       ),
       TableColumn(
         label: 'Source',
-        width: 90,
+        width: 100,
         sortKey: (v) => v.sourceLabel,
         cell: (v) => Text(v.sourceLabel, style: muted),
       ),
@@ -273,7 +273,7 @@ class _VisitsPageState extends State<VisitsPage> {
         // Edited after submitting (allowed for 7 days on the phone): worth
         // seeing, e.g. a herd count changed days later.
         label: 'Edited',
-        width: 90,
+        width: 100,
         numeric: true,
         sortKey: (v) => v.editCount == 0 ? null : v.editCount,
         cell: (v) => v.editCount == 0

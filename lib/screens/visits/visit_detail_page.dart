@@ -14,6 +14,7 @@ import '../../services/session.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/detail_bits.dart';
 import '../../widgets/score_text.dart';
+import '../shell/top_bar.dart';
 
 /// One visit, as a dashboard (layout B, chosen 27 Nov):
 ///   facts on one line → a strip of headline numbers → the herd as a bar
@@ -30,6 +31,10 @@ import '../../widgets/score_text.dart';
 /// Read-only. Correcting a visit comes in step 10.
 /// Opened as /visits/<id> or /farmers/<fid>/visits/<id>, so Back returns
 /// to wherever you came from.
+///
+/// Header (1 Dec, Ryan's pick 3 of 5): the page draws its own top bar,
+/// back arrow + farmer + "Visit · date · EO" + PDF, in place of the
+/// shell's "Visits" bar, the back link and the page title.
 class VisitDetailPage extends StatefulWidget {
   const VisitDetailPage({super.key, required this.visitId, this.fromFarmerId});
 
@@ -67,7 +72,7 @@ class _VisitDetailPageState extends State<VisitDetailPage> {
       stream: _visit,
       builder: (context, snap) {
         if (snap.hasError) return _message("Couldn't load this visit: ${snap.error}");
-        if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+        if (!snap.hasData) return _bare(const Center(child: CircularProgressIndicator()));
         if (!snap.data!.exists) return _message('This visit no longer exists.');
         final v = Visit.fromDoc(snap.data!);
 
@@ -82,12 +87,25 @@ class _VisitDetailPageState extends State<VisitDetailPage> {
     );
   }
 
-  Widget _message(String text) => Center(
+  /// Where Back goes when there's no history (a pasted link, a new tab).
+  String get _fallback => widget.fromFarmerId != null ? '/farmers/${widget.fromFarmerId}' : '/visits';
+
+  /// Loading and errors still get the top bar: the shell has left its own
+  /// out, and Back must always be there.
+  Widget _bare(Widget body) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DetailTopBar(title: 'Visit', fallback: _fallback),
+          Expanded(child: body),
+        ],
+      );
+
+  Widget _message(String text) => _bare(Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: SelectableText(text, style: const TextStyle(color: AppColors.alert, fontSize: 14)),
         ),
-      );
+      ));
 
   Widget _page(BuildContext context, Visit v, Farmer? farmer) {
     final farmerPath = '/farmers/${v.farmerId}';
@@ -102,73 +120,63 @@ class _VisitDetailPageState extends State<VisitDetailPage> {
       if (!v.isLegacy) _RecsCard(v),
     ];
 
-    return LayoutBuilder(builder: (context, c) {
-      final wide = c.maxWidth >= 900;
-      return SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(28, 12, 28, 32),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            BackLink(
-              label: widget.fromFarmerId != null ? 'Back to ${v.farmerName}' : 'Visits',
-              fallback: widget.fromFarmerId != null ? farmerPath : '/visits',
-            ),
-            const SizedBox(height: 4),
-            _TitleRow(v, phone: farmer?.mobile),
-            const SizedBox(height: 10),
-            _FactsLine(v, farmer, farmerPath: farmerPath),
-            const SizedBox(height: 16),
-            _KpiStrip(v, wide: wide),
-            const SizedBox(height: 16),
-            _PopulationCard(v),
-            const SizedBox(height: 16),
-            if (v.isLegacy)
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(color: AppColors.white, borderRadius: BorderRadius.circular(12)),
-                child: const Text(
-                  'Imported from the old app / paper: only the herd count was captured, '
-                  'so there are no answers to show and no score.',
-                  style: TextStyle(fontSize: 14, color: AppColors.inkSoft),
-                ),
-              )
-            else
-              _Pairs(cards, wide: wide),
-          ],
-        ),
-      );
-    });
-  }
-}
-
-// ───────────────────────────── header ────────────────────────────────────
-
-class _TitleRow extends StatelessWidget {
-  const _TitleRow(this.v, {this.phone});
-
-  final Visit v;
-
-  /// The farmer's phone, printed on the report (a visit doesn't store it).
-  final String? phone;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Flexible(
-          child: Text('Visit · ${Formatters.date(v.visitDate)}', style: AppText.pageTitle.copyWith(fontSize: 26)),
-        ),
-        const SizedBox(width: 12),
-        if (v.isLegacy) const Pill('Legacy', fg: AppColors.muted, bg: AppColors.page),
+    final eo = v.eoName.trim();
+    final top = DetailTopBar(
+      title: v.farmerName.isEmpty ? 'Visit' : v.farmerName,
+      subtitle: ['Visit · ${Formatters.date(v.visitDate)}', if (eo.isNotEmpty) eo].join(' · '),
+      fallback: _fallback,
+      backTooltip: widget.fromFarmerId != null ? 'Back to ${v.farmerName}' : 'Back to Visits',
+      badges: [
+        if (v.isLegacy) const Pill('Legacy', fg: AppColors.muted, bg: AppColors.white),
         if (v.isDraft) const Pill('Draft: not submitted yet', fg: AppColors.amberText, bg: AppColors.amberTint),
-        const Spacer(),
-        // Admins only: EOs can't pull anything out of the web app (Ryan,
-        // step 3). Their PDFs come from the phone.
-        if (Session.instance.isAdmin) _PdfButton(v, phone: phone),
+      ],
+      // Admins only: EOs can't pull anything out of the web app (Ryan,
+      // step 3). Their PDFs come from the phone.
+      actions: [if (Session.instance.isAdmin) _PdfButton(v, phone: farmer?.mobile)],
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Outside the scroll view, like the shell's bar: it stays put.
+        top,
+        Expanded(
+          child: LayoutBuilder(builder: (context, c) {
+            final wide = c.maxWidth >= 900;
+            return SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(28, 18, 28, 32),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _FactsLine(v, farmer, farmerPath: farmerPath),
+                  const SizedBox(height: 12),
+                  _KpiStrip(v, wide: wide),
+                  const SizedBox(height: 16),
+                  _PopulationCard(v),
+                  const SizedBox(height: 16),
+                  if (v.isLegacy)
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(color: AppColors.white, borderRadius: BorderRadius.circular(12)),
+                      child: const Text(
+                        'Imported from the old app / paper: only the herd count was captured, '
+                        'so there are no answers to show and no score.',
+                        style: TextStyle(fontSize: 14, color: AppColors.inkSoft),
+                      ),
+                    )
+                  else
+                    _Pairs(cards, wide: wide),
+                ],
+              ),
+            );
+          }),
+        ),
       ],
     );
   }
 }
+
+// ───────────────────────────── header ────────────────────────────────────
 
 /// Downloads the farmer's report: the PHONE's own builder, copied byte for
 /// byte into lib/core/services (tool/check_core_sync.dart watches it), so
@@ -225,6 +233,10 @@ class _PdfButtonState extends State<_PdfButton> {
 /// Date, farmer, location, PF, phone, evaluator (the phone's and PDF's
 /// order), then what only the office cares about: source, submitted,
 /// edits. One wrapping line instead of a card: it's context, not content.
+/// The farmer and visit facts as a grid (Ryan's pick of 7, 1 Dec): small
+/// capital labels over values, the tiles' style. Five to a row on a wide
+/// screen, so the farmer's details fill the first row and the visit's the
+/// second; fewer per row as the window narrows, never ragged.
 class _FactsLine extends StatelessWidget {
   const _FactsLine(this.v, this.farmer, {required this.farmerPath});
 
@@ -236,58 +248,90 @@ class _FactsLine extends StatelessWidget {
   Widget build(BuildContext context) {
     // As recorded on the day (copied onto the visit), not where the
     // farmer is now.
-    final place = [v.county, v.subcounty].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
+    final county = (v.county ?? '').trim();
+    final sub = (v.subcounty ?? '').trim();
     final phone = farmer?.mobile ?? '';
     const value = TextStyle(fontSize: 14, color: AppColors.ink);
     const mono = TextStyle(fontFamily: kMono, fontSize: 14, color: AppColors.ink);
+    const none = Text('—', style: TextStyle(fontSize: 14, color: AppColors.faint));
 
-    Widget fact(String label, Widget child) => Row(
-          mainAxisSize: MainAxisSize.min,
+    final facts = <(String, Widget)>[
+      // Row 1: the farmer.
+      (
+        'Farmer',
+        InkWell(
+          onTap: () => context.go(farmerPath),
+          child: Text(v.farmerName,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: AppColors.red,
+                decoration: TextDecoration.underline,
+                decorationColor: AppColors.redBorder,
+              )),
+        ),
+      ),
+      (
+        'PF',
+        v.pfNumber == null
+            ? const Text('NA', style: TextStyle(fontFamily: kMono, fontSize: 14, color: AppColors.alert))
+            : SelectableText(v.pfNumber!, style: mono),
+      ),
+      ('Phone', phone.isEmpty ? none : SelectableText(phone, style: mono)),
+      ('County', county.isEmpty ? none : Text(county, style: value)),
+      ('Sub-county', sub.isEmpty ? none : Text(sub, style: value)),
+      // Row 2: the visit.
+      ('Evaluator', v.eoName.isEmpty ? none : Text(v.eoName, style: value)),
+      ('Visit date', Text(Formatters.date(v.visitDate), style: value)),
+      ('Source', Text(v.isLegacy ? 'Legacy import' : 'Phone app', style: value)),
+      ('Submitted', v.submittedAt == null ? none : Text(Formatters.date(v.submittedAt), style: value)),
+      (
+        'Edited after submit',
+        Text(
+          v.editCount == 0 ? 'No' : '${v.editCount} ${v.editCount == 1 ? 'time' : 'times'}',
+          style: value.copyWith(color: v.editCount == 0 ? AppColors.ink : AppColors.amberText),
+        ),
+      ),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.line),
+      ),
+      child: LayoutBuilder(builder: (context, c) {
+        // 5 / 3 / 2 to a row; each cell an equal share of the width.
+        final perRow = c.maxWidth >= 820 ? 5 : (c.maxWidth >= 480 ? 3 : 2);
+        const gap = 18.0;
+        // Half a pixel spare: exact widths can round over and push the
+        // last cell of a row onto the next line.
+        final w = (c.maxWidth - gap * (perRow - 1)) / perRow - 0.5;
+        return Wrap(
+          spacing: gap,
+          runSpacing: 14,
           children: [
-            Text(label, style: const TextStyle(fontSize: 13.5, color: AppColors.muted)),
-            const SizedBox(width: 6),
-            child,
+            for (final (label, child) in facts)
+              SizedBox(
+                width: w,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label.toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.eyebrow.copyWith(fontSize: 10.5)),
+                    const SizedBox(height: 4),
+                    child,
+                  ],
+                ),
+              ),
           ],
         );
-
-    return Wrap(
-      spacing: 22,
-      runSpacing: 6,
-      children: [
-        fact('Date', Text(Formatters.date(v.visitDate), style: value)),
-        fact(
-          'Farmer',
-          InkWell(
-            onTap: () => context.go(farmerPath),
-            child: Text(v.farmerName,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.red,
-                  decoration: TextDecoration.underline,
-                  decorationColor: AppColors.redBorder,
-                )),
-          ),
-        ),
-        fact('Location', Text(place.isEmpty ? '—' : place, style: value)),
-        fact(
-          'PF',
-          v.pfNumber == null
-              ? const Text('NA', style: TextStyle(fontFamily: kMono, fontSize: 14, color: AppColors.alert))
-              : SelectableText(v.pfNumber!, style: mono),
-        ),
-        fact('Phone', phone.isEmpty ? const Text('—', style: value) : SelectableText(phone, style: mono)),
-        fact('Evaluator', Text(v.eoName.isEmpty ? '—' : v.eoName, style: value)),
-        fact('Source', Text(v.isLegacy ? 'Legacy import' : 'Phone app', style: value)),
-        fact('Submitted', Text(v.submittedAt == null ? '—' : Formatters.date(v.submittedAt), style: value)),
-        fact(
-          'Edited after submit',
-          Text(
-            v.editCount == 0 ? 'No' : '${v.editCount} ${v.editCount == 1 ? 'time' : 'times'}',
-            style: value.copyWith(color: v.editCount == 0 ? AppColors.ink : AppColors.amberText),
-          ),
-        ),
-      ],
+      }),
     );
   }
 }
@@ -337,7 +381,7 @@ class _KpiStrip extends StatelessWidget {
     return [
       _Tile('VISIT SCORE', pct == null ? '—' : '$pct%', colour: colour, caption: sc.of == 0 ? null : '$sc good'),
       _Tile('RATING', rating?.label ?? '—', colour: colour),
-      _Tile('QUESTIONS ANSWERED', '$answered of $total', caption: blank == 0 ? 'none blank' : '$blank blank'),
+      _Tile('ANSWERED', '$answered of $total', caption: blank == 0 ? 'none blank' : '$blank blank'),
       _Tile('SECTIONS FILLED', '$filled of ${gradedSections.length}',
           caption: skipped == 0 ? 'none skipped' : '$skipped skipped'),
       _Tile('TOTAL PIGS', '${v.totalPigs ?? '—'}', caption: v.sows == null ? null : '${v.sows} sows'),
@@ -348,7 +392,7 @@ class _KpiStrip extends StatelessWidget {
   List<Widget> _legacyTiles() => [
         const _Tile('VISIT SCORE', '—', colour: AppColors.faint),
         const _Tile('RATING', '—', colour: AppColors.faint),
-        const _Tile('QUESTIONS ANSWERED', '—', colour: AppColors.faint),
+        const _Tile('ANSWERED', '—', colour: AppColors.faint),
         const _Tile('SECTIONS FILLED', 'Herd only', colour: AppColors.faint),
         _Tile('TOTAL PIGS', '${v.totalPigs ?? '—'}', caption: v.sows == null ? null : '${v.sows} sows'),
         const _Tile('RECOMMENDATIONS', '—', colour: AppColors.faint),
@@ -392,8 +436,9 @@ class _Tile extends StatelessWidget {
 
 // ───────────────────────────── population ────────────────────────────────
 
-/// Sows, gilts, boars as numbers; growing pigs as bars by age, the shape
-/// the projections read (a tall 4–5 bar = pigs ready in about two months).
+/// The "age ladder" (Ryan's pick of 10, 1 Dec): growing pigs as
+/// horizontal bars, youngest at the top, light to dark red as they age;
+/// sows, gilts and boars in a panel on the right.
 class _PopulationCard extends StatelessWidget {
   const _PopulationCard(this.v);
 
@@ -418,22 +463,35 @@ class _PopulationCard extends StatelessWidget {
           if (blank.isNotEmpty && !v.isLegacy)
             _BlankNote(v, blank, PopulationTemplate.allKeys.length, names: true),
           LayoutBuilder(builder: (context, c) {
-            final stock = Row(
-              children: [
-                for (final (i, (key, label)) in PopulationTemplate.stock.indexed) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  Expanded(child: StatCell('${n(key)}', label)),
-                ],
-              ],
-            );
-            final bars = _HerdBars([for (final (key, label) in PopulationTemplate.bands) (label, n(key))]);
-            if (c.maxWidth < 700) return Column(children: [stock, const SizedBox(height: 14), bars]);
+            final ladder = _AgeLadder([for (final (key, label) in PopulationTemplate.bands) (label, n(key))]);
+            final stock = [for (final (key, label) in PopulationTemplate.stock) _StockRow(label, n(key))];
+            if (c.maxWidth < 700) {
+              // Narrow: the stock side by side under the ladder.
+              return Column(children: [
+                ladder,
+                const SizedBox(height: 14),
+                Row(children: [
+                  for (final (i, r) in stock.indexed) ...[
+                    if (i > 0) const SizedBox(width: 8),
+                    Expanded(child: r),
+                  ],
+                ]),
+              ]);
+            }
             return Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(width: 300, child: stock),
-                const SizedBox(width: 24),
-                Expanded(child: bars),
+                Expanded(child: ladder),
+                const SizedBox(width: 28),
+                SizedBox(
+                  width: 240,
+                  child: Column(children: [
+                    for (final (i, r) in stock.indexed) ...[
+                      if (i > 0) const SizedBox(height: 8),
+                      r,
+                    ],
+                  ]),
+                ),
               ],
             );
           }),
@@ -444,45 +502,85 @@ class _PopulationCard extends StatelessWidget {
   }
 }
 
-/// A plain bar chart, drawn with boxes: eight bars don't need a chart
-/// package. Brand red, because it's a count, not a good/bad status.
-class _HerdBars extends StatelessWidget {
-  const _HerdBars(this.bands);
+/// Eight horizontal bars drawn with boxes (no chart package needed).
+/// Each bar is scaled to the biggest band on this visit, on a pale track
+/// so a short bar still reads against the full width.
+class _AgeLadder extends StatelessWidget {
+  const _AgeLadder(this.bands);
 
   final List<(String label, int count)> bands;
-
-  static const _maxBar = 80.0;
 
   @override
   Widget build(BuildContext context) {
     final top = bands.fold<int>(0, (m, b) => b.$2 > m ? b.$2 : m);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
+    return Column(
       children: [
-        for (final (i, (label, count)) in bands.indexed) ...[
-          if (i > 0) const SizedBox(width: 6),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('$count', style: const TextStyle(fontFamily: kMono, fontSize: 12, color: AppColors.inkSoft)),
-                const SizedBox(height: 3),
-                Container(
-                  // A zero still gets a hairline so the slot reads as "0",
-                  // not as missing.
-                  height: top == 0 ? 2 : (count / top * _maxBar).clamp(2, _maxBar).toDouble(),
-                  decoration: BoxDecoration(
-                    color: count == 0 ? AppColors.line : AppColors.red,
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
+        for (final (label, count) in bands)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(children: [
+              SizedBox(
+                width: 64,
+                child: Text('$label mo', style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
+              ),
+              Expanded(
+                child: Container(
+                  height: 20,
+                  decoration: BoxDecoration(color: AppColors.page, borderRadius: BorderRadius.circular(4)),
+                  alignment: Alignment.centerLeft,
+                  // A zero leaves just the track: the slot reads as "0",
+                  // not as missing (the number on the right says so too).
+                  child: top == 0 || count == 0
+                      ? null
+                      : FractionallySizedBox(
+                          widthFactor: count / top,
+                          heightFactor: 1,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: AppColors.redDark,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                          ),
+                        ),
+                ),
+              ),
+              SizedBox(
+                width: 52,
+                child: Text(
+                  '$count',
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    fontFamily: kMono,
+                    fontSize: 13,
+                    color: count == 0 ? AppColors.faint : AppColors.ink,
                   ),
                 ),
-                const SizedBox(height: 5),
-                Text(label, style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
-              ],
-            ),
+              ),
+            ]),
           ),
-        ],
       ],
+    );
+  }
+}
+
+/// One breeding-stock figure: label on the left, number on the right.
+class _StockRow extends StatelessWidget {
+  const _StockRow(this.label, this.count);
+
+  final String label;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+      decoration: BoxDecoration(color: AppColors.page, borderRadius: BorderRadius.circular(10)),
+      child: Row(children: [
+        Expanded(
+          child: Text(label.toUpperCase(), style: AppText.eyebrow.copyWith(fontSize: 11, letterSpacing: 1.4)),
+        ),
+        Text('$count', style: const TextStyle(fontFamily: kMono, fontSize: 20, fontWeight: FontWeight.w500)),
+      ]),
     );
   }
 }
@@ -682,16 +780,24 @@ class _Answer extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 6),
       decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.line))),
+      // The target sits under the question ("Average born alive /
+      // target 13"), not between question and answer, so the answers line
+      // up on the right whether a row has a target or not (Ryan, 1 Dec).
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
         children: [
-          Expanded(child: Text(label, style: const TextStyle(fontSize: 13.5, color: AppColors.inkSoft))),
-          if (note != null)
-            Padding(
-              padding: const EdgeInsets.only(right: 10),
-              child: Text(note!, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: const TextStyle(fontSize: 13.5, color: AppColors.inkSoft)),
+                if (note != null) ...[
+                  const SizedBox(height: 1),
+                  Text(note!, style: const TextStyle(fontSize: 11.5, color: AppColors.faint)),
+                ],
+              ],
             ),
+          ),
+          const SizedBox(width: 12),
           Text(answer,
               style: TextStyle(
                 fontSize: 13.5,

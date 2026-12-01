@@ -1082,8 +1082,8 @@ const _feedGreen = AppColors.green;
 
 /// One Yes / No practice as a donut, % Yes in the middle (27 Nov:
 /// "Breeds from FCL" and "Uses AI", a card each). [noColour]: orange for a
-/// scored question (No is a failing), amber for a practice that isn't
-/// scored (AI: No is just "not doing it", the phone's rule).
+/// scored question (No is a failing), amber for one that isn't scored
+/// (No is just "not doing it", the phone's rule).
 class YesNoDonut extends StatelessWidget {
   const YesNoDonut({super.key, required this.yes, required this.no, required this.centreLabel, required this.noColour});
 
@@ -1103,16 +1103,18 @@ class YesNoDonut extends StatelessWidget {
   }
 }
 
-/// Breeds from FCL: scored, so No is orange.
+/// Breeds from FCL. Not scored since 30 Nov (phone rule), so No is
+/// amber. "No" = every farm that didn't say Yes (fair or poor), so the
+/// donut stays right whichever way the rule goes next time.
 YesNoDonut fclSourceDonut(SectionMix breeding) {
   final q = breeding.question('source_fcl');
-  return YesNoDonut(yes: q.good, no: q.poor, centreLabel: 'from FCL', noColour: AppColors.alert);
+  return YesNoDonut(yes: q.good, no: q.farms - q.good, centreLabel: 'from FCL', noColour: _amberBar);
 }
 
-/// Uses AI: not scored, so No is amber (counted as "fair").
+/// Uses AI: not scored, so No is amber.
 YesNoDonut aiDonut(SectionMix breeding) {
   final q = breeding.question('uses_ai');
-  return YesNoDonut(yes: q.good, no: q.fair, centreLabel: 'use AI', noColour: _amberBar);
+  return YesNoDonut(yes: q.good, no: q.farms - q.good, centreLabel: 'use AI', noColour: _amberBar);
 }
 
 /// A vertical dotted line (the target tick on a sideways bar).

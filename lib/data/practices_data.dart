@@ -74,8 +74,9 @@ SectionMix _section(VisitSection s, List<Visit> newestFirst) {
   final List<(String, String, Tone? Function(Visit))> rows;
   if (s == VisitSection.breeding) {
     // Yes/No rows only (the breed itself is on the Overview's Herd row).
-    // Synchronisation and AI aren't scored: their No is fair (amber), not
-    // poor, as on the phone.
+    // A row that isn't scored has its No as fair (amber), not poor, as on
+    // the phone. Which rows: BreedingTemplate.yesNoRows' third value (30
+    // Nov: source of breeds and AI unscored, synchronisation scored).
     rows = [
       for (final (id, label, scored) in BreedingTemplate.yesNoRows)
         (
