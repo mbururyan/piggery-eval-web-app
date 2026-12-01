@@ -81,7 +81,7 @@ class OverviewData extends ChangeNotifier {
     OverviewPeriod.instance.addListener(_onPeriodChanged);
     _subscribe();
     refreshDrafts();
-    _loadSettings();
+    loadSettings();
     _scheduleMidnight();
   }
 
@@ -179,7 +179,7 @@ class OverviewData extends ChangeNotifier {
   }
 
   /// settings/visits: the due rule and the weekly target, one read.
-  Future<void> _loadSettings() async {
+  Future<void> loadSettings() async {
     try {
       final d = (await _db.collection('settings').doc('visits').get()).data();
       final m = (d?['due_after_months'] as num?)?.toInt();
