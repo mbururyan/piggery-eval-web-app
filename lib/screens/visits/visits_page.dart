@@ -189,7 +189,7 @@ class _VisitsPageState extends State<VisitsPage> {
                   style: const TextStyle(fontSize: 13.5, color: AppColors.amberText),
                 ),
               ),
-              TextButton(onPressed: () => context.go('/data-quality'), child: const Text('Review')),
+              TextButton(onPressed: () => context.go('/data-quality/duplicates'), child: const Text('Review')),
             ]),
           ),
           Expanded(child: table),

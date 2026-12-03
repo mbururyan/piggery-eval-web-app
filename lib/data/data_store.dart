@@ -54,6 +54,17 @@ class DataStore extends ChangeNotifier {
   List<Farmer> _farmers = const [];
   List<EoOption> _eoUsers = const [];
 
+  /// PF clashes the Cloud Function flagged (farmer id → the PF they
+  /// reported and the farmer who holds it). Read from the same farmer
+  /// snapshot, so no extra reads; kept here because the copied Farmer
+  /// model (identical to the phone's) has no field for it.
+  Map<String, ({String pf, String heldBy})> _pfClashes = const {};
+  Map<String, ({String pf, String heldBy})> get pfClashes => _pfClashes;
+
+  /// One farmer by id, or null (for "held by" names and merge targets).
+  Farmer? farmerById(String id) => _byId[id];
+  Map<String, Farmer> _byId = const {};
+
   /// True until the first farmers snapshot arrives.
   bool farmersLoading = true;
 
@@ -133,6 +144,12 @@ class DataStore extends ChangeNotifier {
     _farmerSub = farmersQuery.snapshots().listen(
       (snap) {
         _farmers = snap.docs.map(Farmer.fromDoc).toList();
+        _byId = {for (final f in _farmers) f.id: f};
+        _pfClashes = {
+          for (final d in snap.docs)
+            if (d.data()['pf_clash'] case {'pf': final String pf, 'held_by': final String heldBy})
+              d.id: (pf: pf, heldBy: heldBy),
+        };
         farmersLoading = false;
         farmersError = null;
         _rebuildDerived();
@@ -186,6 +203,8 @@ class DataStore extends ChangeNotifier {
     visitsLoading = true;
     visitsError = null;
     _farmers = const [];
+    _byId = const {};
+    _pfClashes = const {};
     _eoUsers = const [];
     _eos = const [];
     _counties = const [];

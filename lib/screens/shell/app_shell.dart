@@ -23,8 +23,10 @@ class AppShell extends StatelessWidget {
   static const _wideBreakpoint = 1100.0;
 
   /// Pages that draw their own [DetailTopBar]: a visit, opened from
-  /// Visits (/visits/v1) or from a farmer (/farmers/f1/visits/v1).
-  static final _ownTopBar = RegExp(r'^/(visits/[^/]+|farmers/[^/]+/visits/[^/]+)(/edit)?/?$');
+  /// Visits (/visits/v1) or from a farmer (/farmers/f1/visits/v1), and
+  /// its edit page (…/edit), and Data quality's four screens.
+  static final _ownTopBar =
+      RegExp(r'^/((visits/[^/]+|farmers/[^/]+/visits/[^/]+)(/edit)?|data-quality/[^/]+)/?$');
   static bool drawsOwnTopBar(String location) => _ownTopBar.hasMatch(Uri.parse(location).path);
 
   @override

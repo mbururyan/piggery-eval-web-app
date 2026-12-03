@@ -30,7 +30,6 @@ import '../shell/top_bar.dart';
 /// borrows the orange that means "failing".
 ///
 /// Read-only. Correcting a visit comes in step 10.
-/// Opened as /visits/<id> or /farmers/<fid>/visits/<id>, so Back returns
 /// to wherever you came from.
 ///
 /// Header (1 Dec, Ryan's pick 3 of 5): the page draws its own top bar,
@@ -716,7 +715,7 @@ class _SectionCard extends StatelessWidget {
     final scored = sc != null && sc.of > 0;
     // sc! is safe: `scored` already checked it isn't null (a bool held in
     // a variable doesn't let Dart see that by itself).
-    final colour = scored ? toneColors(sc!.tone).$1 : AppColors.inputBorder;
+    final colour = scored ? toneColors(sc.tone).$1 : AppColors.inputBorder;
     final remark = (d['remark'] as String?)?.trim() ?? '';
 
     return _TopCard(

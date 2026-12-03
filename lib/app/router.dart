@@ -2,6 +2,10 @@ import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 import '../screens/data_quality/data_quality_page.dart';
+import '../screens/data_quality/duplicates_page.dart';
+import '../screens/data_quality/missing_details_page.dart';
+import '../screens/data_quality/never_visited_page.dart';
+import '../screens/data_quality/pf_review_page.dart';
 import '../screens/eo_performance/eo_performance_page.dart';
 import '../screens/farmers/farmer_detail_page.dart';
 import '../screens/farmers/farmers_page.dart';
@@ -73,10 +77,10 @@ GoRouter buildRouter(Session session) {
 }
 
 /// The pages that open from a list row.
-///  /farmers/<id>                  a farmer
-///  /farmers/<id>/visits/<vid>     a visit opened from that farmer's
+///  /farmers/                  a farmer
+///  /farmers/    a visit opened from that farmer's
 ///                                 history (Back returns to the farmer)
-///  /visits/<vid>                  a visit opened from the Visits list
+///  /visits                 a visit opened from the Visits list
 List<RouteBase> _detailRoutes(String listPath) => switch (listPath) {
       '/farmers' => [
           GoRoute(
@@ -129,6 +133,19 @@ List<RouteBase> _detailRoutes(String listPath) => switch (listPath) {
               ),
             ],
           ),
+        ],
+      // Data quality's four screens (3 Dec), each opened from a hub card.
+      '/data-quality' => [
+          for (final (path, page) in [
+            ('duplicates', const DuplicateVisitsPage()),
+            ('pf', const PfReviewPage()),
+            ('missing', const MissingDetailsPage()),
+            ('never', const NeverVisitedPage()),
+          ])
+            GoRoute(
+              path: path,
+              pageBuilder: (_, state) => NoTransitionPage(key: state.pageKey, child: page),
+            ),
         ],
       _ => const [],
     };

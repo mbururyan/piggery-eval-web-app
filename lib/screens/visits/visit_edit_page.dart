@@ -18,8 +18,7 @@ import '../shell/top_bar.dart';
 /// worked out live with the phone's own rules (the copied template), and
 /// saved with the new score in the same write.
 ///
-/// Opened from the visit page's "Edit visit": /visits/<id>/edit, or
-/// /farmers/<fid>/visits/<id>/edit. Loads the visit ONCE (not live): a
+/// The visit's farmer and EO can't be changed: the visit stays theirs.
 /// form that changed under the admin's cursor would lose their work.
 class VisitEditPage extends StatefulWidget {
   const VisitEditPage({super.key, required this.visitId, this.fromFarmerId});

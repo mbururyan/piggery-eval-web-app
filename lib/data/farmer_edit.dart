@@ -46,6 +46,60 @@ class FarmerEdits {
     return (f.data()?['name'] as String?) ?? 'another farmer';
   }
 
+  /// PF review's "Give": claims [pf] for [f] (who has none). One batch:
+  /// the lock and the farmer. A lock that already exists makes the rules
+  /// refuse the whole batch (that would be an update), so a PF can never
+  /// be taken from someone this way.
+  static Future<void> givePf(Farmer f, String pf, {required String by}) {
+    final batch = _db.batch();
+    batch.set(_db.collection('pf_numbers').doc(pf), {'farmer_id': f.id});
+    batch.update(_farmers.doc(f.id), {
+      'pf_number': pf,
+      'status': 'active',
+      'pf_reported': FieldValue.delete(),
+      'pf_clash': FieldValue.delete(),
+      'needs_update': FieldValue.arrayRemove(['pf']),
+      'updated_at': FieldValue.serverTimestamp(),
+      'admin_edited_at': FieldValue.serverTimestamp(),
+      'admin_edited_by': by,
+    });
+    return batch.commit();
+  }
+
+  /// A clash settled in the holder's favour: the reporter goes back to
+  /// waiting for a PF (the flag and the clash note go).
+  static Future<void> dismissClash(Farmer f, {required String by}) => _farmers.doc(f.id).update({
+        'pf_clash': FieldValue.delete(),
+        'needs_update': FieldValue.arrayRemove(['pf']),
+        'updated_at': FieldValue.serverTimestamp(),
+        'admin_edited_at': FieldValue.serverTimestamp(),
+        'admin_edited_by': by,
+      });
+
+  /// A clash settled the other way: [holder] gives up [pf] (back to
+  /// waiting for a PF), then [to] gets it. Two saves, because the rules
+  /// won't release a lock and claim it for someone else in one; if the
+  /// second fails (someone else grabbed the PF in between), [holder] is
+  /// left waiting and the error says so.
+  static Future<void> movePf(Farmer holder, Farmer to, String pf, {required String by}) async {
+    final release = _db.batch();
+    release.delete(_db.collection('pf_numbers').doc(pf));
+    release.update(_farmers.doc(holder.id), {
+      'pf_number': null,
+      'status': 'pending_pf',
+      'updated_at': FieldValue.serverTimestamp(),
+      'admin_edited_at': FieldValue.serverTimestamp(),
+      'admin_edited_by': by,
+    });
+    await release.commit();
+    try {
+      await givePf(to, pf, by: by);
+    } catch (e) {
+      throw StateError('$pf was taken from ${holder.name} but could not be given to ${to.name} ($e). '
+          'Give it again from Waiting for a PF.');
+    }
+  }
+
   // ───────────────────────────── duplicates ──────────────────────────────
 
   /// Other farmers with the same phone or ID number: a warning, not a
