@@ -203,11 +203,13 @@ class _UsersPageState extends State<UsersPage> {
         label: 'Email',
         width: 230,
         grow: true,
+        sortKey: (u) => u.email.toLowerCase(),
         cell: (u) => Text(u.email, overflow: TextOverflow.ellipsis, style: muted),
       ),
       TableColumn(
         label: 'Phone',
         width: 130,
+        sortKey: (u) => u.phone.isEmpty ? null : u.phone,
         cell: (u) => u.phone.isEmpty ? const Text('—', style: muted) : Text(u.phone, style: mono),
       ),
       TableColumn(
@@ -230,6 +232,7 @@ class _UsersPageState extends State<UsersPage> {
       TableColumn(
         label: 'Status',
         width: 120,
+        sortKey: (u) => u.active ? 0 : 1,
         cell: (u) => Align(
           alignment: Alignment.centerLeft,
           child: u.active

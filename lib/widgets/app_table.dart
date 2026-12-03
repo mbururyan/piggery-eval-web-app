@@ -96,6 +96,10 @@ class AppTable<T> extends StatefulWidget {
   static const headerHeight = 52.0;
   static const _indexWidth = 64.0;
 
+  /// The light lines between columns (Ryan, 3 Dec: "clearly separate the
+  /// values"). Fainter than the row lines so the grid reads by row first.
+  static const columnLine = BorderSide(color: Color(0xFFEFEAE3));
+
   @override
   State<AppTable<T>> createState() => _AppTableState<T>();
 }
@@ -207,8 +211,13 @@ class _AppTableState<T> extends State<AppTable<T>> {
                                 onTap: widget.onRowTap == null ? null : () => widget.onRowTap!(rows[i]),
                                 link: widget.rowLink?.call(rows[i]),
                                 cells: [
-                                  for (final c in cols)
-                                    _Cell(width: widthOf(c), numeric: c.numeric, child: c.cell(rows[i])),
+                                  for (final (j, c) in cols.indexed)
+                                    _Cell(
+                                      width: widthOf(c),
+                                      numeric: c.numeric,
+                                      last: j == cols.length - 1,
+                                      child: c.cell(rows[i]),
+                                    ),
                                 ]),
                           ),
                         ),
@@ -230,16 +239,24 @@ class _AppTableState<T> extends State<AppTable<T>> {
       ),
       child: Row(
         children: [
-          SizedBox(
+          Container(
             width: AppTable._indexWidth,
+            height: double.infinity,
+            alignment: Alignment.centerLeft,
+            decoration: const BoxDecoration(border: Border(right: AppTable.columnLine)),
             child: Padding(
               padding: const EdgeInsets.only(left: 20),
               child: Text('#', style: AppText.eyebrow.copyWith(fontSize: 11.5)),
             ),
           ),
           for (var i = 0; i < cols.length; i++)
-            SizedBox(
+            Container(
               width: widthOf(cols[i]),
+              height: double.infinity,
+              // No line after the last column: the card's edge is enough.
+              decoration: i == cols.length - 1
+                  ? null
+                  : const BoxDecoration(border: Border(right: AppTable.columnLine)),
               child: _HeaderCell(
                 label: cols[i].label,
                 numeric: cols[i].numeric,
@@ -347,8 +364,11 @@ class _RowState extends State<_Row> {
       ),
       child: Row(
         children: [
-          SizedBox(
+          Container(
             width: AppTable._indexWidth,
+            height: double.infinity,
+            alignment: Alignment.centerLeft,
+            decoration: const BoxDecoration(border: Border(right: AppTable.columnLine)),
             child: Padding(
               padding: const EdgeInsets.only(left: 20),
               // The row number AFTER sorting, like the phone's exports.
@@ -386,16 +406,19 @@ class _RowState extends State<_Row> {
 }
 
 class _Cell extends StatelessWidget {
-  const _Cell({required this.width, required this.numeric, required this.child});
+  const _Cell({required this.width, required this.numeric, required this.child, this.last = false});
 
   final double width;
   final bool numeric;
+  final bool last;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
+    return Container(
       width: width,
+      height: double.infinity,
+      decoration: last ? null : const BoxDecoration(border: Border(right: AppTable.columnLine)),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
         child: Align(

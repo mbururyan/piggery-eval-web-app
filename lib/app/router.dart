@@ -1,23 +1,25 @@
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
+import '../screens/data_quality/data_quality_page.dart';
+import '../screens/eo_performance/eo_performance_page.dart';
 import '../screens/farmers/farmer_detail_page.dart';
 import '../screens/farmers/farmers_page.dart';
+import '../screens/herd_map/herd_map_page.dart';
 import '../screens/loading_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/not_found_page.dart';
 import '../screens/overview/overview_page.dart';
 import '../screens/placeholder_page.dart';
+import '../screens/practices/practices_page.dart';
+import '../screens/settings/settings_page.dart';
 import '../screens/shell/app_shell.dart';
+import '../screens/users/users_page.dart';
 import '../screens/visits/visit_detail_page.dart';
+import '../screens/visits/visit_edit_page.dart';
 import '../screens/visits/visits_page.dart';
 import '../services/session.dart';
 import 'nav.dart';
-import '../screens/practices/practices_page.dart';
-import '../screens/herd_map/herd_map_page.dart';
-import '../screens/eo_performance/eo_performance_page.dart';
-import '../screens/settings/settings_page.dart';
-import '../screens/users/users_page.dart';  
 
 /// Builds the app's router. Created once (in main.dart): a new GoRouter on
 /// every rebuild would throw away the browser history.
@@ -70,6 +72,11 @@ GoRouter buildRouter(Session session) {
   );
 }
 
+/// The pages that open from a list row.
+///  /farmers/<id>                  a farmer
+///  /farmers/<id>/visits/<vid>     a visit opened from that farmer's
+///                                 history (Back returns to the farmer)
+///  /visits/<vid>                  a visit opened from the Visits list
 List<RouteBase> _detailRoutes(String listPath) => switch (listPath) {
       '/farmers' => [
           GoRoute(
@@ -88,6 +95,19 @@ List<RouteBase> _detailRoutes(String listPath) => switch (listPath) {
                     fromFarmerId: state.pathParameters['id'],
                   ),
                 ),
+                routes: [
+                  // Admins only: _redirect sends an EO to the visit instead.
+                  GoRoute(
+                    path: 'edit',
+                    pageBuilder: (_, state) => NoTransitionPage(
+                      key: state.pageKey,
+                      child: VisitEditPage(
+                        visitId: state.pathParameters['vid']!,
+                        fromFarmerId: state.pathParameters['id'],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -99,6 +119,15 @@ List<RouteBase> _detailRoutes(String listPath) => switch (listPath) {
               key: state.pageKey,
               child: VisitDetailPage(visitId: state.pathParameters['vid']!),
             ),
+            routes: [
+              GoRoute(
+                path: 'edit',
+                pageBuilder: (_, state) => NoTransitionPage(
+                  key: state.pageKey,
+                  child: VisitEditPage(visitId: state.pathParameters['vid']!),
+                ),
+              ),
+            ],
           ),
         ],
       _ => const [],
@@ -115,6 +144,7 @@ Widget _pageFor(NavItem item) => switch (item.path) {
       '/eo-performance' => const EoPerformancePage(),
       '/settings' => const SettingsPage(),
       '/users' => const UsersPage(),
+      '/data-quality' => const DataQualityPage(),
       _ => PlaceholderPage(item: item),
     };
 
@@ -143,6 +173,9 @@ String? _redirect(Session session, GoRouterState state) {
       // An EO who types /users gets Overview, not an error page: the
       // sidebar never showed them the link, so it's probably an old bookmark.
       if (isAdminOnlyPath(loc) && !session.isAdmin) return kHomePath;
+      // Editing a visit is admins only (3 Dec): an EO sent there sees the
+      // visit itself instead.
+      if (loc.endsWith('/edit') && !session.isAdmin) return loc.substring(0, loc.length - '/edit'.length);
       return null;
   }
 }

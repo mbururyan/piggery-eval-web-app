@@ -80,18 +80,19 @@ class EoPerformancePage extends StatelessWidget {
       eos: eos,
       visits: [
         for (final v in OverviewData.instance.visits)
-          if (place(v.county ?? '', v.subcounty ?? '') && (f.eoUid == null || v.eoUid == f.eoUid)) v,
+          if (place(v.county ?? '', v.subcounty ?? '') && f.eoVisit(v)) v,
       ],
       farmers: [
         for (final x in store.farmers)
-          if (place(x.location.county, x.location.subcounty) && (f.eoUid == null || x.assignedEoUid == f.eoUid)) x,
+          if (place(x.location.county, x.location.subcounty) && f.eoFarmer(x)) x,
       ],
       range: range,
       now: now,
       dueMonths: OverviewData.instance.dueMonths,
       weeklyTarget: OverviewData.instance.weeklyTarget,
       // An EO picked in the filters: just them, no Unassigned row.
-      includeUnassigned: f.eoUid == null,
+      // "Unassigned" picked: only that row.
+      includeUnassigned: f.eoUid == null || f.isUnassigned,
     );
 
     return [
@@ -156,6 +157,8 @@ class _PerfTable extends StatelessWidget {
         label: 'Target',
         width: 96,
         numeric: true,
+        sortable: true,
+        sortKey: (r) => r.target,
         cell: (r) => r.isUnassigned ? dash : n(r.target, colour: AppColors.muted),
       ),
       TableColumn(

@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../app/nav.dart';
 import '../../constants/app_info.dart';
+import '../../data/duplicate_visits.dart';
 import '../../services/session.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/brand.dart';
@@ -186,6 +187,8 @@ class _NavTile extends StatelessWidget {
                       style: TextStyle(fontSize: 15.5, color: fg),
                     ),
                   ),
+                  if (item.path == '/data-quality') _DupBadge(selected: selected),
+                  const SizedBox(width: 10),
                 ],
               ],
             ),
@@ -199,6 +202,37 @@ class _NavTile extends StatelessWidget {
         ? tile
         : Tooltip(message: item.label, preferBelow: false, child: tile);
   }
+}
+
+/// Open duplicate-visit groups on the Data quality item (3 Dec): admins
+/// are told, rather than having to go looking. Amber, like everything the
+/// office has to act on. Hidden at 0.
+class _DupBadge extends StatelessWidget {
+  const _DupBadge({required this.selected});
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: DuplicateWatch.instance,
+        builder: (context, _) {
+          final n = DuplicateWatch.instance.openCount;
+          if (n == 0) return const SizedBox.shrink();
+          return Tooltip(
+            message: '$n ${n == 1 ? 'farm' : 'farms'} with duplicate visits',
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+              decoration: BoxDecoration(
+                color: selected ? AppColors.white : AppColors.amberTint,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: AppColors.amberBorder),
+              ),
+              child: Text('$n',
+                  style: const TextStyle(
+                      fontFamily: kMono, fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.amberText)),
+            ),
+          );
+        },
+      );
 }
 
 /// Who's signed in, with Sign out, pinned to the bottom like RE's footer.

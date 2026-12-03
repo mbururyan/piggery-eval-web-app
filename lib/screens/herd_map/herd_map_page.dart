@@ -72,15 +72,15 @@ class _HerdMapPageState extends State<HerdMapPage> {
     if (store.farmersLoading) return const Center(child: CircularProgressIndicator());
 
     // EO only: the map itself is where you pick a county.
-    final eo = Filters.instance.eoUid;
-    final farmers = [for (final f in store.farmers) if (eo == null || f.assignedEoUid == eo) f];
+    final f = Filters.instance;
+    final farmers = [for (final x in store.farmers) if (f.eoFarmer(x)) x];
     // Visits: the shared analytics period (Overview, Farm practices), by
     // the EO who made them.
     final now = DateTime.now();
     final range = OverviewPeriod.instance.range(now);
     final visits = [
       for (final v in OverviewData.instance.visits)
-        if (range.contains(v.visitDate) && (eo == null || v.eoUid == eo)) v,
+        if (range.contains(v.visitDate) && (f.eoVisit(v))) v,
     ];
     final data = HerdMapData.build(map, farmers, visits: visits);
     final byVisits = _measure == MapMeasure.visits;
@@ -108,7 +108,7 @@ class _HerdMapPageState extends State<HerdMapPage> {
           ] else
             Text(
               "Each farm's latest count, any date"
-              '${eo == null ? '' : ' · ${store.eoName(eo) ?? 'one EO'}\'s farms'}',
+                            '${f.eoUid == null ? '' : ' · ${store.eoName(f.eoUid!) ?? 'one EO'}\'s farms'}',
               style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
             ),
           const SizedBox(height: 14),

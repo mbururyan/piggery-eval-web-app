@@ -152,6 +152,7 @@ class _FiltersPanel extends StatelessWidget {
                             active: f.eoUid != null,
                             options: [
                               (_all, 'All EOs'),
+                              (Filters.unassigned, 'Unassigned'),
                               for (final e in store.eos)
                                 (e.uid, e.active ? e.name : '${e.name} (inactive)'),
                             ],

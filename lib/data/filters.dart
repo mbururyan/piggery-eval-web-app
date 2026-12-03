@@ -48,9 +48,21 @@ class Filters extends ChangeNotifier {
   Filters._();
   static final instance = Filters._();
 
-  /// One EO's uid, or null for everyone. Admins only (EOs only ever see
-  /// their own data anyway).
+  /// One EO's uid, [unassigned], or null for everyone. Admins only (EOs
+  /// only ever see their own data anyway).
   String? eoUid;
+
+  /// The "Unassigned" choice in the EO filter (handoff 1 Dec §3): farmers
+  /// with no assigned EO (assigned_eo_uid null, read as ''). Not a real
+  /// uid, so it can never match an account.
+  static const unassigned = '__unassigned__';
+  bool get isUnassigned => eoUid == unassigned;
+
+  /// Farmers who are Unassigned right now, by id. Kept up to date by
+  /// DataStore, so the Unassigned filter can find their visits (nobody
+  /// "makes" a visit as Unassigned; a visit matches when its farmer is
+  /// Unassigned).
+  Set<String> unassignedFarmerIds = const {};
 
   /// A county as shown in the list. "" means "No location".
   String? county;
@@ -207,7 +219,7 @@ class Filters extends ChangeNotifier {
   /// Does this farmer pass the filters? Uses the farmer's CURRENT assigned
   /// EO and location (where the farm is today).
   bool farmer(Farmer f) =>
-      (eoUid == null || f.assignedEoUid == eoUid) &&
+      eoFarmer(f) &&
       (county == null || _same(f.location.county, county!)) &&
       (subcounty == null || _same(f.location.subcounty, subcounty!));
 
@@ -216,9 +228,17 @@ class Filters extends ChangeNotifier {
   /// move when a farmer moves or is reassigned. (Dates are applied when
   /// the visits are loaded.)
   bool visit(Visit v) =>
-      (eoUid == null || v.eoUid == eoUid) &&
+      eoVisit(v) &&
       (county == null || _same(v.county ?? '', county!)) &&
       (subcounty == null || _same(v.subcounty ?? '', subcounty!));
+
+  /// The EO part of the filters on its own, for pages that do their own
+  /// location matching (Herd map, EO performance).
+  bool eoFarmer(Farmer f) =>
+      eoUid == null || (isUnassigned ? f.assignedEoUid.isEmpty : f.assignedEoUid == eoUid);
+
+  bool eoVisit(Visit v) =>
+      eoUid == null || (isUnassigned ? unassignedFarmerIds.contains(v.farmerId) : v.eoUid == eoUid);
 
   /// Locations are typed by people: ignore case and stray spaces.
   static bool _same(String a, String b) => a.trim().toLowerCase() == b.trim().toLowerCase();

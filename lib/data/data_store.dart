@@ -93,6 +93,9 @@ class DataStore extends ChangeNotifier {
   }
 
   String? eoName(String uid) {
+    // The filter's "Unassigned" choice: named here so the top bar, the
+    // filter chip and export "About" sheets all say it the same way.
+    if (uid == Filters.unassigned) return 'Unassigned';
     for (final e in _eos) {
       if (e.uid == uid) return e.name;
     }
@@ -248,6 +251,11 @@ class DataStore extends ChangeNotifier {
   }
 
   void _rebuildDerived() {
+    Filters.instance.unassignedFarmerIds = {
+      for (final f in _farmers)
+        if (f.assignedEoUid.isEmpty) f.id,
+    };
+
     // EOs: the user accounts, plus anyone farmers are assigned to who has
     // no account doc (shouldn't happen, but a farmer must never become
     // un-filterable because of it).

@@ -4,11 +4,12 @@ import 'package:flutter_web_plugins/url_strategy.dart';
 
 import 'app/router.dart';
 import 'constants/app_info.dart';
+import 'data/data_store.dart';
+import 'data/duplicate_visits.dart';
+import 'data/overview_data.dart';
 import 'firebase_options.dart';
 import 'services/session.dart';
 import 'theme/app_theme.dart';
-import 'data/data_store.dart';
-import 'data/overview_data.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,8 +24,13 @@ Future<void> main() async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   Session.instance.start();
+  // Starts the live farmer listeners when someone signs in, drops them on
+  // sign-out. Shared by every page, so moving around costs no extra reads.
   DataStore.instance.bindTo(Session.instance);
+  // The Overview's own visits (its period + comparison + trend weeks).
   OverviewData.instance.bindTo(Session.instance);
+  // Admins: duplicate visits in the last 13 weeks, for the sidebar badge.
+  DuplicateWatch.instance.bindTo(Session.instance);
   runApp(const PiggeryWebApp());
 }
 

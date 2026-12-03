@@ -5,6 +5,7 @@ import '../../core/constants/visit_template.dart';
 import '../../core/models/visit.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/data_store.dart';
+import '../../data/duplicate_visits.dart';
 import '../../data/filters.dart';
 import '../../data/visit_facts.dart';
 import '../../export/download.dart';
@@ -147,18 +148,53 @@ class _VisitsPageState extends State<VisitsPage> {
         ),
       );
     }
-    return AppTable<Visit>(
+    final table = AppTable<Visit>(
       columns: _columns(isAdmin: Session.instance.isAdmin),
       rows: rows,
       // Newest visit first. This table sorts by itself: click any header
       // with an arrow (blanks always go last).
       initialSort: 0,
       initialAscending: false,
+      // A click opens the row's page (Back returns here as you left it);
+      // Ctrl+click or middle-click opens it in a new browser tab.
       rowLink: (v) => '/visits/${v.id}',
       onRowTap: (v) => context.go('/visits/${v.id}'),
       emptyText: _query.isEmpty
           ? 'No visits in ${Filters.instance.dateLabel.toLowerCase()} for these filters.'
           : 'No visits match "$_query".',
+    );
+    if (!Session.instance.isAdmin) return table;
+    // Admins: told about duplicate visits here, where counts are read.
+    return ListenableBuilder(
+      listenable: DuplicateWatch.instance,
+      builder: (context, _) {
+        final n = DuplicateWatch.instance.openCount;
+        if (n == 0) return table;
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Container(
+            margin: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
+            decoration: BoxDecoration(
+              color: AppColors.amberTint,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AppColors.amberBorder),
+            ),
+            child: Row(children: [
+              const Icon(Icons.content_copy_outlined, size: 18, color: AppColors.amberText),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '$n ${n == 1 ? 'farm was' : 'farms were'} visited more than once in a week by the same EO '
+                  '(last ${DuplicateWatch.weeks} weeks). Extra visits inflate the counts.',
+                  style: const TextStyle(fontSize: 13.5, color: AppColors.amberText),
+                ),
+              ),
+              TextButton(onPressed: () => context.go('/data-quality'), child: const Text('Review')),
+            ]),
+          ),
+          Expanded(child: table),
+        ]);
+      },
     );
   }
 
@@ -216,7 +252,7 @@ class _VisitsPageState extends State<VisitsPage> {
       ),
       TableColumn(
         label: 'Rating',
-        width: 110,
+        width: 108,
         sortKey: (v) => v.scorePct, // ranks the same way as the score
         cell: (v) {
           final r = Rating.of(v.scorePct);

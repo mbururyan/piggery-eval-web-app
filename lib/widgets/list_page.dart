@@ -35,7 +35,11 @@ class ListPage extends StatelessWidget {
     this.onExport,
     this.exporting = false,
     this.showFilters = true,
+    this.actions = const [],
   });
+
+  /// Extra page buttons, between Sort and Export (Farmers' "Assign to EO").
+  final List<Widget> actions;
 
   final TextEditingController searchController;
   final String searchHint;
@@ -76,6 +80,7 @@ class ListPage extends StatelessWidget {
               if (dates != null) ...[const SizedBox(width: 10), dates!],
               if (showFilters) ...[const SizedBox(width: 10), const FiltersButton()],
               if (sort != null) ...[const SizedBox(width: 10), sort!],
+              for (final a in actions) ...[const SizedBox(width: 10), a],
               if (canExport) ...[
                 const SizedBox(width: 10),
                 _ExportButton(onPressed: onExport!, busy: exporting),

@@ -8,6 +8,7 @@ import '../../core/models/visit.dart';
 import '../../core/services/pdf_report.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/visit_answers.dart';
+import '../../data/visit_edit.dart';
 import '../../data/visit_facts.dart';
 import '../../export/download.dart';
 import '../../services/session.dart';
@@ -132,7 +133,19 @@ class _VisitDetailPageState extends State<VisitDetailPage> {
       ],
       // Admins only: EOs can't pull anything out of the web app (Ryan,
       // step 3). Their PDFs come from the phone.
-      actions: [if (Session.instance.isAdmin) _PdfButton(v, phone: farmer?.mobile)],
+      actions: [
+        if (Session.instance.isAdmin) ...[
+          // Correct any answer; the score is worked out again on save.
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(minimumSize: const Size(0, 42)),
+            onPressed: () => context.go('${GoRouterState.of(context).uri.path}/edit'),
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            label: const Text('Edit visit'),
+          ),
+          _DeleteButton(v, after: _fallback),
+          _PdfButton(v, phone: farmer?.mobile),
+        ],
+      ],
     );
 
     return Column(
@@ -177,6 +190,88 @@ class _VisitDetailPageState extends State<VisitDetailPage> {
 }
 
 // ───────────────────────────── header ────────────────────────────────────
+
+/// Deletes the visit for good (Ryan, 3 Dec: permanent, no copy kept),
+/// after a confirmation that says what goes with it. The farmer's summary
+/// (last visit, herd, score) is worked out again by onVisitWritten from
+/// the visits that are left. Then back to where the visit was opened from.
+class _DeleteButton extends StatefulWidget {
+  const _DeleteButton(this.v, {required this.after});
+  final Visit v;
+  final String after;
+
+  @override
+  State<_DeleteButton> createState() => _DeleteButtonState();
+}
+
+class _DeleteButtonState extends State<_DeleteButton> {
+  bool _busy = false;
+
+  Future<void> _confirm() async {
+    final v = widget.v;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete this visit for good?'),
+        content: SizedBox(
+          width: 440,
+          child: Text(
+            '${v.farmerName} · ${Formatters.date(v.visitDate)} · ${v.eoName}\n\n'
+            'Its answers, score, herd count and recommendations are deleted and '
+            "can't be brought back. The farmer's last-visit details are worked out "
+            'again from their other visits, and the EO\'s counts drop by one.',
+            style: const TextStyle(height: 1.45),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.alert),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete visit'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    // Taken BEFORE deleting: the live page rebuilds without this button
+    // the moment the visit is gone, so its context can't be used after.
+    final router = GoRouter.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
+    try {
+      await VisitEdits.delete(v.id);
+      messenger.showSnackBar(const SnackBar(content: Text('Visit deleted.')));
+      router.canPop() ? router.pop() : router.go(widget.after);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _busy = false);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('$e'.contains('permission-denied')
+              ? "Couldn't delete: the database rules don't allow it yet (rules v6 not deployed)."
+              : "Couldn't delete: $e"),
+        ));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: 'Delete this visit for good',
+        child: OutlinedButton(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppColors.alert,
+            side: const BorderSide(color: AppColors.alertBorder),
+            minimumSize: const Size(42, 42),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+          ),
+          onPressed: _busy ? null : _confirm,
+          child: _busy
+              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.delete_outline, size: 20),
+        ),
+      );
+}
 
 /// Downloads the farmer's report: the PHONE's own builder, copied byte for
 /// byte into lib/core/services (tool/check_core_sync.dart watches it), so

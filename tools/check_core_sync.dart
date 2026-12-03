@@ -20,6 +20,7 @@ import 'dart:io';
 /// copies' own imports (../constants/...) work unchanged.
 const files = [
   'constants/visit_template.dart',
+  'constants/kenya_locations.dart',
   'models/visit.dart',
   'models/farmer.dart',
   'utils/formatters.dart',

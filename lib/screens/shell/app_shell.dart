@@ -24,7 +24,7 @@ class AppShell extends StatelessWidget {
 
   /// Pages that draw their own [DetailTopBar]: a visit, opened from
   /// Visits (/visits/v1) or from a farmer (/farmers/f1/visits/v1).
-  static final _ownTopBar = RegExp(r'^/(visits/[^/]+|farmers/[^/]+/visits/[^/]+)/?$');
+  static final _ownTopBar = RegExp(r'^/(visits/[^/]+|farmers/[^/]+/visits/[^/]+)(/edit)?/?$');
   static bool drawsOwnTopBar(String location) => _ownTopBar.hasMatch(Uri.parse(location).path);
 
   @override

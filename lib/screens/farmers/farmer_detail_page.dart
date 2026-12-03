@@ -13,6 +13,8 @@ import '../../utils/num_format.dart';
 import '../../widgets/app_table.dart';
 import '../../widgets/detail_bits.dart';
 import '../../widgets/score_text.dart';
+import 'farmer_delete_dialog.dart';
+import 'farmer_edit_dialog.dart';
 
 /// One farmer: details, the latest herd, and every visit, newest first.
 /// Laid out from the phone's farmer page, with the room a desk gives:
@@ -21,7 +23,8 @@ import '../../widgets/score_text.dart';
 /// Live: an EO's edit or a new visit shows up without a reload. Reads one
 /// farmer document and that farmer's visits, nothing else.
 ///
-/// Read-only. Editing, PF assignment and reassigning come in steps 8/10.
+/// Admins: "Edit farmer" changes details, PF and EO; 🗑 deletes or merges
+/// a duplicate / test farmer (step 10, 3 Dec).
 class FarmerDetailPage extends StatefulWidget {
   const FarmerDetailPage({super.key, required this.farmerId});
 
@@ -88,29 +91,77 @@ class _FarmerDetailPageState extends State<FarmerDetailPage> {
           children: [
             const BackLink(label: 'Farmers', fallback: '/farmers'),
             const SizedBox(height: 4),
-            Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 12,
-              runSpacing: 6,
-              children: [
-                Text(f.name, style: AppText.pageTitle.copyWith(fontSize: 26)),
-                // The PF says where it stands, as on the phone: green when
-                // set, amber while one typed offline is being checked,
-                // orange when blank.
-                if (f.pfNumber != null)
-                  Pill(f.pfNumber!, fg: AppColors.green, bg: AppColors.greenTint, mono: true)
-                else if (f.pfReported != null)
-                  Pill('${f.pfReported} · being checked', fg: AppColors.amberText, bg: AppColors.amberTint)
-                else
-                  const Pill('PF blank', fg: AppColors.alert, bg: AppColors.alertTint),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 6,
+                  children: [
+                    Text(f.name, style: AppText.pageTitle.copyWith(fontSize: 26)),
+                    // The PF says where it stands, as on the phone: green when
+                    // set, amber while one typed offline is being checked,
+                    // orange when blank.
+                    if (f.pfNumber != null)
+                      Pill(f.pfNumber!, fg: AppColors.green, bg: AppColors.greenTint, mono: true)
+                    else if (f.pfReported != null)
+                      Pill('${f.pfReported} · being checked', fg: AppColors.amberText, bg: AppColors.amberTint)
+                    else
+                      const Pill('PF blank', fg: AppColors.alert, bg: AppColors.alertTint),
+                  ],
+                ),
+              ),
+              // Admins: name, contact, place, PF and EO in one form.
+              if (Session.instance.isAdmin)
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 40)),
+                  onPressed: () async {
+                    final saved = await showFarmerEditDialog(context, f);
+                    if (saved == true && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Saved ${f.name}.')));
+                    }
+                  },
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: const Text('Edit farmer'),
+                ),
+              // Admins: duplicates and test farms (3 Dec). Merging or
+              // deleting their visits is chosen in the dialog.
+              if (Session.instance.isAdmin) ...[
+                const SizedBox(width: 8),
+                Tooltip(
+                  message: 'Delete or merge this farmer',
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.alert,
+                      side: const BorderSide(color: AppColors.alertBorder),
+                      minimumSize: const Size(40, 40),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                    ),
+                    onPressed: () async {
+                      // Taken BEFORE the dialog: once the farmer is deleted
+                      // this page's live view rebuilds without this button,
+                      // so its context is gone by the time we get back.
+                      final router = GoRouter.of(context);
+                      final messenger = ScaffoldMessenger.of(context);
+                      final done = await showFarmerDeleteDialog(context, f);
+                      if (done == null) return;
+                      messenger.showSnackBar(SnackBar(content: Text(done)));
+                      router.go('/farmers'); // the farmer is gone: back to the list
+                    },
+                    child: const Icon(Icons.delete_outline, size: 20),
+                  ),
+                ),
               ],
-            ),
+            ]),
             if (f.needsUpdate.isNotEmpty) ...[
               const SizedBox(height: 14),
               _NeedsUpdate(f.needsUpdate),
             ],
             const SizedBox(height: 18),
             if (wide)
+              // Top-aligned, no IntrinsicHeight: the herd card's grid uses
+              // a LayoutBuilder, which can't be measured that way (it left
+              // the page blank and unclickable, 30 Nov).
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -355,7 +406,7 @@ class _History extends StatelessWidget {
                   ),
                   TableColumn(
                     label: 'Source',
-                    width: 108,
+                    width: 100,
                     grow: !isAdmin,
                     sortKey: (v) => v.sourceLabel,
                     cell: (v) => Text(v.sourceLabel, style: const TextStyle(color: AppColors.faint)),

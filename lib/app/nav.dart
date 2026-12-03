@@ -36,6 +36,9 @@ class NavItem {
   /// as each page arrives.
   final int step;
   final String blurb;
+
+  /// The sidebar's line icon (27 Nov: the wireframes' set), named after
+  /// the page's path: /eo-performance → assets/icons/eo-performance.svg.
   String get svg => 'assets/icons$path.svg';
 
   /// EOs never see it in the sidebar, and the router bounces them if they
@@ -50,7 +53,7 @@ const navItems = <NavItem>[
   NavItem(
     path: '/overview',
     label: 'Overview',
-    icon: Icons.insights_outlined,
+    icon: Icons.space_dashboard_outlined,
     group: NavGroup.analytics,
     step: 4,
     blurb: 'Visits, new farmers, pigs per farm, scores, coverage and rating mix, '
@@ -94,7 +97,6 @@ const navItems = <NavItem>[
         'and every biosecurity, herd health, records, feeds, breeding and housing '
         'question across farms, including swill feeding (ASF risk).',
   ),
-
   NavItem(
     path: '/herd-map',
     label: 'Herd map',
@@ -129,6 +131,8 @@ const navItems = <NavItem>[
     label: 'Data quality',
     icon: Icons.rule_outlined,
     group: NavGroup.records,
+    // Admins only (3 Dec): it deletes and corrects records.
+    adminOnly: true,
     step: 8,
     blurb: 'Farmers missing a PF, ID, phone, email or location, and farmers '
         'never visited.',
