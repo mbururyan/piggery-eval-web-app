@@ -195,7 +195,7 @@ class _DqFarmerTableState extends State<DqFarmerTable> {
                 ),
                 TableColumn(
                   label: '',
-                  width: 80,
+                  width: 100,
                   cell: (f) => TextButton.icon(
                     style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
                     onPressed: () => showFarmerEditDialog(context, f),

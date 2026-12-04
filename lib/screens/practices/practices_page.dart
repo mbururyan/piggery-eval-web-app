@@ -119,66 +119,84 @@ class _SectionCard extends StatelessWidget {
               '${sc == null ? '' : ' · section score ${sc.pct}% (${sc.good}/${sc.of})'}',
       child: m.farms == 0
           ? const SizedBox(height: 8)
-          : Column(children: [for (final q in m.questions) _MixRow(q)]),
+          : _HeatTable(m.questions),
     );
   }
 }
 
-/// "Foot bath   [████████▓▓░░]  62% good   100 farms". Hover for the
-/// three counts.
-class _MixRow extends StatelessWidget {
-  const _MixRow(this.q);
-
-  final QuestionMix q;
+/// A section's questions as a heat table (Ryan's pick, 4 Dec): good / fair
+/// / poor as columns, each cell tinted by its answer, so every number is
+/// on show. A question that isn't scored shows its answers in grey across
+/// the three columns ("Yes 3 · No 1"), never as good or poor.
+class _HeatTable extends StatelessWidget {
+  const _HeatTable(this.questions);
+  final List<QuestionMix> questions;
 
   @override
   Widget build(BuildContext context) {
-    final n = q.farms;
-    return Tooltip(
-      message: n == 0
-          ? '${q.label}: not answered'
-          : '${q.label}: ${q.good} good · ${q.fair} fair · ${q.poor} not good ($n ${n == 1 ? 'farm' : 'farms'})',
-      child: LayoutBuilder(builder: (context, c) {
-        final labelW = (c.maxWidth * 0.38).clamp(100.0, 220.0);
-        final wide = c.maxWidth >= 440;
-        return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 5),
-          child: Row(children: [
-            SizedBox(
-              width: labelW,
-              child: Text(q.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
-            ),
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(5),
-                child: SizedBox(
-                  height: 12,
-                  child: n == 0
-                      // Grey track: nobody answered it (blanks stay grey).
-                      ? Container(color: AppColors.page)
-                      : Row(children: [
-                          if (q.good > 0) Expanded(flex: q.good, child: Container(color: AppColors.green)),
-                          if (q.fair > 0) Expanded(flex: q.fair, child: Container(color: AppColors.amber)),
-                          if (q.poor > 0) Expanded(flex: q.poor, child: Container(color: AppColors.alert)),
-                        ]),
-                ),
-              ),
-            ),
-            SizedBox(
-              width: 76,
-              child: Text(q.goodPct == null ? '—' : '${q.goodPct}% good',
-                  textAlign: TextAlign.right,
-                  style: const TextStyle(fontFamily: kMono, fontSize: 12, color: AppColors.inkSoft)),
-            ),
-            if (wide)
-              SizedBox(
-                width: 70,
-                child: Text('$n ${n == 1 ? 'farm' : 'farms'}',
-                    textAlign: TextAlign.right, style: const TextStyle(fontSize: 11.5, color: AppColors.faint)),
-              ),
-          ]),
+    const head = TextStyle(fontFamily: kMono, fontSize: 10.5, letterSpacing: 1.1, color: AppColors.muted);
+    Widget cell(Widget child, {int flex = 2, bool centre = true, Color? bg}) => Expanded(
+          flex: flex,
+          child: Container(
+            height: 32,
+            color: bg,
+            alignment: centre ? Alignment.center : Alignment.centerLeft,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: child,
+          ),
         );
-      }),
-    );
+    Widget pct(int n, int of, Color fg, Color bg) => n == 0
+        ? cell(Text('0%', style: TextStyle(fontFamily: kMono, fontSize: 12.5, color: AppColors.faint.withValues(alpha: 0.7))))
+        : cell(
+            Tooltip(
+              message: '$n of $of ${of == 1 ? 'farm' : 'farms'}',
+              child: Text('${(100 * n / of).round()}%',
+                  style: TextStyle(fontFamily: kMono, fontSize: 12.5, fontWeight: FontWeight.w600, color: fg)),
+            ),
+            bg: bg,
+          );
+
+    return Column(children: [
+      Row(children: [
+        cell(const Text('QUESTION', style: head), flex: 5, centre: false),
+        cell(const Text('GOOD', style: head)),
+        cell(const Text('FAIR', style: head)),
+        cell(const Text('POOR', style: head)),
+        cell(const Text('FARMS', style: head)),
+      ]),
+      for (final q in questions)
+        Container(
+          margin: const EdgeInsets.only(top: 2),
+          decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppColors.line))),
+          child: Row(children: [
+            cell(
+              Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(q.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+                if (!q.scored) const Text('not scored', style: TextStyle(fontSize: 10.5, color: AppColors.faint)),
+              ]),
+              flex: 5,
+              centre: false,
+            ),
+            if (q.farms == 0)
+              cell(const Text('not answered', style: TextStyle(fontSize: 12, color: AppColors.faint)), flex: 6)
+            else if (!q.scored)
+              // One grey cell across good / fair / poor: just the answers.
+              cell(
+                Text(
+                  [for (final e in q.answers.entries) '${e.key} ${e.value}'].join(' · '),
+                  style: const TextStyle(fontFamily: kMono, fontSize: 12.5, color: AppColors.inkSoft),
+                ),
+                flex: 6,
+                bg: AppColors.page,
+              )
+            else ...[
+              pct(q.good, q.farms, AppColors.green, AppColors.greenTint),
+              pct(q.fair, q.farms, AppColors.amberText, AppColors.amberTint),
+              pct(q.poor, q.farms, AppColors.alert, AppColors.alertTint),
+            ],
+            cell(Text('${q.farms}', style: const TextStyle(fontFamily: kMono, fontSize: 12.5, color: AppColors.muted))),
+          ]),
+        ),
+    ]);
   }
 }

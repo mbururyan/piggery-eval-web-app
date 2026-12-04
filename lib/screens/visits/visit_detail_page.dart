@@ -557,8 +557,8 @@ class _PopulationCard extends StatelessWidget {
           if (blank.isNotEmpty && !v.isLegacy)
             _BlankNote(v, blank, PopulationTemplate.allKeys.length, names: true),
           LayoutBuilder(builder: (context, c) {
-            final ladder = _AgeLadder([for (final (key, label) in PopulationTemplate.bands) (label, n(key))]);
-            final stock = [for (final (key, label) in PopulationTemplate.stock) _StockRow(label, n(key))];
+            final ladder = AgeLadder([for (final (key, label) in PopulationTemplate.bands) (label, n(key))]);
+            final stock = [for (final (key, label) in PopulationTemplate.stock) StockRow(label, n(key))];
             if (c.maxWidth < 700) {
               // Narrow: the stock side by side under the ladder.
               return Column(children: [
@@ -595,92 +595,6 @@ class _PopulationCard extends StatelessWidget {
     );
   }
 }
-
-/// Eight horizontal bars drawn with boxes (no chart package needed).
-/// Each bar is scaled to the biggest band on this visit, on a pale track
-/// so a short bar still reads against the full width.
-class _AgeLadder extends StatelessWidget {
-  const _AgeLadder(this.bands);
-
-  final List<(String label, int count)> bands;
-
-  @override
-  Widget build(BuildContext context) {
-    final top = bands.fold<int>(0, (m, b) => b.$2 > m ? b.$2 : m);
-    return Column(
-      children: [
-        for (final (label, count) in bands)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 3),
-            child: Row(children: [
-              SizedBox(
-                width: 64,
-                child: Text('$label mo', style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
-              ),
-              Expanded(
-                child: Container(
-                  height: 20,
-                  decoration: BoxDecoration(color: AppColors.page, borderRadius: BorderRadius.circular(4)),
-                  alignment: Alignment.centerLeft,
-                  // A zero leaves just the track: the slot reads as "0",
-                  // not as missing (the number on the right says so too).
-                  child: top == 0 || count == 0
-                      ? null
-                      : FractionallySizedBox(
-                          widthFactor: count / top,
-                          heightFactor: 1,
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: AppColors.redDark,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                          ),
-                        ),
-                ),
-              ),
-              SizedBox(
-                width: 52,
-                child: Text(
-                  '$count',
-                  textAlign: TextAlign.right,
-                  style: TextStyle(
-                    fontFamily: kMono,
-                    fontSize: 13,
-                    color: count == 0 ? AppColors.faint : AppColors.ink,
-                  ),
-                ),
-              ),
-            ]),
-          ),
-      ],
-    );
-  }
-}
-
-/// One breeding-stock figure: label on the left, number on the right.
-class _StockRow extends StatelessWidget {
-  const _StockRow(this.label, this.count);
-
-  final String label;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-      decoration: BoxDecoration(color: AppColors.page, borderRadius: BorderRadius.circular(10)),
-      child: Row(children: [
-        Expanded(
-          child: Text(label.toUpperCase(), style: AppText.eyebrow.copyWith(fontSize: 11, letterSpacing: 1.4)),
-        ),
-        Text('$count', style: const TextStyle(fontFamily: kMono, fontSize: 20, fontWeight: FontWeight.w500)),
-      ]),
-    );
-  }
-}
-
-// ───────────────────────────── section cards ─────────────────────────────
-
 /// One section. Three looks:
 ///  • filled: strip and score in the score's colour, every answer;
 ///  • part-filled: every question in order, unanswered ones as grey

@@ -255,6 +255,10 @@ class _Details extends StatelessWidget {
 
 /// The herd at the latest visit, from the summary the Cloud Function
 /// keeps: the same numbers Projections works from.
+///
+/// Layout from the 4 Dec wireframe (option 2): one header strip of total,
+/// sows, gilts, boars and score, so the breeding stock is in view the
+/// moment the page opens; the visit page's age ladder underneath.
 class _LatestHerd extends StatelessWidget {
   const _LatestHerd(this.f);
 
@@ -271,6 +275,7 @@ class _LatestHerd extends StatelessWidget {
       );
     }
     String n(int? v) => v == null ? '—' : fmtInt(v);
+
     return DetailCard(
       title: 'Latest herd',
       trailing: Text(
@@ -280,39 +285,98 @@ class _LatestHerd extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(child: StatCell(n(s.totalPigs), 'Total pigs')),
-              const SizedBox(width: 8),
-              Expanded(child: StatCell(n(s.sows), 'Sows')),
-              const SizedBox(width: 8),
-              Expanded(child: StatCell(n(s.gilts), 'Gilts')),
-              const SizedBox(width: 8),
-              Expanded(child: StatCell(n(s.boars), 'Boars')),
-              const SizedBox(width: 8),
-              Expanded(
-                child: StatCell(
-                  s.scorePct == null ? '—' : '${s.scorePct}%',
-                  'Last score',
-                  color: ScoreText.colorFor(s.scorePct),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Text('GROWING PIGS BY AGE (MONTHS)', style: AppText.eyebrow.copyWith(fontSize: 11)),
+          _HerdStrip([
+            // Total gets a touch more room and a bigger number: it's the
+            // headline, the other four are its breakdown.
+            (n(s.totalPigs), 'Total pigs', null, 6),
+            (n(s.sows), 'Sows', null, 5),
+            (n(s.gilts), 'Gilts', null, 5),
+            (n(s.boars), 'Boars', null, 5),
+            // No score (old paper visit, draft): the dash goes faint so it
+            // doesn't read like a real figure.
+            (
+              s.scorePct == null ? '—' : '${s.scorePct}%',
+              'Last score',
+              s.scorePct == null ? AppColors.faint : ScoreText.colorFor(s.scorePct),
+              5,
+            ),
+          ]),
+          const SizedBox(height: 18),
+          Text('GROWING PIGS BY AGE', style: AppText.eyebrow.copyWith(fontSize: 11)),
           const SizedBox(height: 8),
           // Summaries written before 25 Nov have no bands until the
-          // backfill runs: say so rather than show eight zeros.
+          // backfill runs: say so rather than draw eight empty tracks.
           if (s.bands.isEmpty)
             const Text('Age bands not in the summary yet (run the summary backfill).',
                 style: TextStyle(fontSize: 13, color: AppColors.muted))
           else
-            BandGrid([
-              for (final (key, label) in PopulationTemplate.bands) (label, fmtInt(s.bands[key] ?? 0)),
-            ]),
-          const SizedBox(height: 8),
+            AgeLadder([for (final (key, label) in PopulationTemplate.bands) (label, s.bands[key] ?? 0)]),
         ],
+      ),
+    );
+  }
+}
+
+/// Five stats in one bordered strip, split by hairlines.
+///
+/// IntrinsicHeight keeps every cell the same height, and FittedBox shrinks
+/// a long number instead of wrapping it: the old boxes broke "1,914" over
+/// two lines and ended up different heights.
+class _HerdStrip extends StatelessWidget {
+  const _HerdStrip(this.stats);
+
+  /// (value, label, colour or null for ink, flex). The first is the headline.
+  final List<(String value, String label, Color? color, int flex)> stats;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        border: Border.all(color: AppColors.line),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, (value, label, color, flex)) in stats.indexed) ...[
+              if (i > 0) const VerticalDivider(width: 1, thickness: 1, color: AppColors.line),
+              Expanded(
+                flex: flex,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          value,
+                          maxLines: 1,
+                          style: TextStyle(
+                            fontFamily: kMono,
+                            fontSize: i == 0 ? 28 : 24,
+                            fontWeight: FontWeight.w500,
+                            color: color ?? AppColors.ink,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        label.toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.eyebrow.copyWith(fontSize: 10.5, letterSpacing: 1.2),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

@@ -12,15 +12,25 @@ import '../core/services/analytics.dart';
 /// One question across the farms: how many answered good, fair (amber)
 /// and not good.
 class QuestionMix {
-  QuestionMix(this.id, this.label);
+  QuestionMix(this.id, this.label, {this.scored = true});
 
   /// The field name in stored visits ("fcl_feeds", "uses_ai"), so a page
   /// can pick one question out without matching on its wording.
   final String id;
   final String label;
+
+  /// False for the questions that don't count towards the score (30 Nov:
+  /// commercial feeds, FCL feeding programme, breed source, AI, sales to
+  /// FCL). The heat table shows their answers in grey instead of as
+  /// good / fair / poor (4 Dec), so "100% good" never appears for them.
+  final bool scored;
   int good = 0;
   int fair = 0;
   int poor = 0;
+
+  /// Farms per answer as worded on the form ("Yes" → 3, "No" → 1), in
+  /// the order first seen. For the unscored rows.
+  final Map<String, int> answers = {};
 
   int get farms => good + fair + poor;
 
@@ -70,8 +80,9 @@ List<SectionMix> practiceMix(List<Visit> visits, DateRange range) {
 SectionMix _section(VisitSection s, List<Visit> newestFirst) {
   final total = newestFirst.map((v) => v.scoreOf(s)).whereType<Score>().fold(const Score(0, 0), (a, b) => a + b);
 
-  // (id, label, read one visit's answer as a Tone or null if unanswered)
-  final List<(String, String, Tone? Function(Visit))> rows;
+  // (id, label, scored?, read one visit's answer as (tone, wording), or
+  // null if unanswered)
+  final List<(String, String, bool, (Tone, String)? Function(Visit))> rows;
   if (s == VisitSection.breeding) {
     // Yes/No rows only (the breed itself is on the Overview's Herd row).
     // A row that isn't scored has its No as fair (amber), not poor, as on
@@ -82,9 +93,10 @@ SectionMix _section(VisitSection s, List<Visit> newestFirst) {
         (
           id,
           label,
+          scored,
           (Visit v) => switch (v.section(s)?[id]) {
-                true => Tone.good,
-                false => scored ? Tone.bad : Tone.warn,
+                true => (Tone.good, 'Yes'),
+                false => (scored ? Tone.bad : Tone.warn, 'No'),
                 _ => null,
               },
         ),
@@ -92,20 +104,31 @@ SectionMix _section(VisitSection s, List<Visit> newestFirst) {
   } else {
     final t = VisitTemplates.checklistFor(s)!;
     rows = [
-      for (final r in t.rows) (r.id, r.label, (Visit v) => t.optionFor(r, v.section(s)?[r.id])?.tone),
+      for (final r in t.rows)
+        (
+          r.id,
+          r.label,
+          r.scored,
+          (Visit v) => switch (t.optionFor(r, v.section(s)?[r.id])) {
+                final o? => (o.tone, o.label),
+                null => null,
+              },
+        ),
     ];
   }
 
-  final mixes = [for (final (id, label, _) in rows) QuestionMix(id, label)];
+  final mixes = [for (final (id, label, scored, _) in rows) QuestionMix(id, label, scored: scored)];
   final farmsAnswering = <String>{};
-  for (final (i, (_, _, read)) in rows.indexed) {
+  for (final (i, (_, _, _, read)) in rows.indexed) {
     final seen = <String>{};
     for (final v in newestFirst) {
-      final tone = read(v);
+      final answer = read(v);
       // A farm's LATEST answer to this question: the first one found,
       // skipping visits where it was left blank.
-      if (tone == null || !seen.add(v.farmerId)) continue;
+      if (answer == null || !seen.add(v.farmerId)) continue;
       farmsAnswering.add(v.farmerId);
+      final (tone, wording) = answer;
+      mixes[i].answers[wording] = (mixes[i].answers[wording] ?? 0) + 1;
       switch (tone) {
         case Tone.good:
           mixes[i].good++;

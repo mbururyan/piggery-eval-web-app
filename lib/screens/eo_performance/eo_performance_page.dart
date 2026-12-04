@@ -103,8 +103,8 @@ class EoPerformancePage extends StatelessWidget {
       ),
       _PerfTable(perf.rows, dueMonths: OverviewData.instance.dueMonths),
       SectionHeading(
-        'Weekly visits against target',
-        note: 'green: hit the target · amber: 70% or more · the current week is still running',
+        'Weekly visits heat map',
+        note: 'Hit = weeks at ${OverviewData.instance.weeklyTarget}+ visits · the current week is still running',
       ),
       _WeekGrid(perf),
     ];
@@ -212,7 +212,13 @@ class _PerfTable extends StatelessWidget {
         numeric: true,
         sortable: true,
         sortKey: (r) => r.answeredPct ?? -1,
-        cell: (r) => r.answeredPct == null ? dash : Text('${r.answeredPct}%', style: const TextStyle(fontFamily: kMono, fontSize: 13)),
+        cell: (r) => r.answeredPerVisit == null
+            ? dash
+            : Tooltip(
+                message: 'On an average visit (${r.answeredPct}% of questions, '
+                    '${r.appVisits} app ${r.appVisits == 1 ? 'visit' : 'visits'})',
+                child: Text(r.answeredPerVisit!, style: const TextStyle(fontFamily: kMono, fontSize: 13)),
+              ),
       ),
       TableColumn(
         label: 'Farmers',
@@ -261,13 +267,34 @@ class _PerfTable extends StatelessWidget {
 
 // ───────────────────────────── the weekly grid ───────────────────────────
 
-/// EOs down, the last 8 weeks across, each cell a week's visits, shaded
-/// against the weekly target: green hit, amber 70%+, plain otherwise.
+/// EOs down, the last 8 weeks across, each cell a week's visits.
+///
+/// Three fixed bands, agreed on the wireframe: amber 0–10, grey 11–17,
+/// light green 18+. They are plain numbers rather than a share of the
+/// weekly target on purpose — Ryan picked the numbers; if the target in
+/// Settings ever moves far from 25, revisit [_band].
 class _WeekGrid extends StatelessWidget {
   const _WeekGrid(this.perf);
   final EoPerformance perf;
 
   static const _mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  // Softer than AppColors.amberTint: the low band is a nudge, not an alarm,
+  // and sits next to the grey without shouting.
+  static const _bands = <({int from, String label, Color fill, Color border, Color text, FontWeight weight})>[
+    (from: 0, label: '0–10', fill: Color(0xFFFEF9F0), border: Color(0xFFF3DDB5), text: Color(0xFFA06A1E), weight: FontWeight.w500),
+    (from: 11, label: '11–17', fill: AppColors.page, border: AppColors.line, text: AppColors.inkSoft, weight: FontWeight.w400),
+    (from: 18, label: '18+', fill: AppColors.greenTint, border: Color(0xFFC9E4D1), text: Color(0xFF2E7D46), weight: FontWeight.w500),
+  ];
+
+  /// Index into [_bands]: the last band whose `from` the value reaches.
+  static int _band(int v) {
+    var i = 0;
+    for (var b = 0; b < _bands.length; b++) {
+      if (v >= _bands[b].from) i = b;
+    }
+    return i;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -276,28 +303,42 @@ class _WeekGrid extends StatelessWidget {
     const nameW = 190.0;
 
     Widget cell(int v) {
-      final hit = v >= t;
-      final near = !hit && v >= (t * 0.7).ceil();
+      final b = _bands[_band(v)];
       return Container(
         height: 34,
         margin: const EdgeInsets.all(2),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: hit ? AppColors.greenTint : (near ? AppColors.amberTint : AppColors.page),
+          color: b.fill,
           borderRadius: BorderRadius.circular(6),
-          border: Border.all(color: hit ? AppColors.greenBorder : (near ? AppColors.amberBorder : AppColors.line)),
+          border: Border.all(color: b.border),
         ),
         child: Text(
-          '$v',
-          style: TextStyle(
-            fontFamily: kMono,
-            fontSize: 13,
-            fontWeight: hit ? FontWeight.w600 : FontWeight.w400,
-            color: hit ? AppColors.green : (near ? AppColors.amberText : AppColors.inkSoft),
-          ),
+          // A dash reads as "nothing happened" faster than a 0 does in a
+          // grid of numbers; the amber fill still flags the week.
+          v == 0 ? '–' : '$v',
+          style: TextStyle(fontFamily: kMono, fontSize: 13, fontWeight: b.weight, color: b.text),
         ),
       );
     }
+
+    final legend = Wrap(spacing: 18, runSpacing: 6, children: [
+      for (final b in _bands)
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 13,
+            height: 13,
+            decoration: BoxDecoration(
+              color: b.fill,
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(color: b.border),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(b.from == 0 ? '${b.label} (0 shows as –)' : b.label,
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: b.text)),
+        ]),
+    ]);
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
@@ -339,6 +380,8 @@ class _WeekGrid extends StatelessWidget {
                         textAlign: TextAlign.right, style: const TextStyle(fontFamily: kMono, fontSize: 12.5)),
                   ),
                 ]),
+              const SizedBox(height: 10),
+              Align(alignment: Alignment.centerLeft, child: legend),
             ]),
     );
   }

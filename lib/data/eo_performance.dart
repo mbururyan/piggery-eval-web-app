@@ -35,6 +35,10 @@ class EoPerfRow {
   int answered = 0;
   int asked = 0;
 
+  /// App visits counted in [answered] / [asked] (legacy visits have no
+  /// questions).
+  int appVisits = 0;
+
   /// Farmers they look after now, those overdue, those never visited.
   int farmers = 0;
   int due = 0;
@@ -51,6 +55,15 @@ class EoPerfRow {
   int? get targetPct => target == 0 ? null : (100 * visits / target).round();
 
   int? get answeredPct => asked == 0 ? null : (100 * answered / asked).round();
+
+  /// "36/42": questions answered on an average visit, out of the questions
+  /// a visit has (Ryan, 4 Dec: the count says more than a %). Per visit,
+  /// not a total, so an EO with 30 visits reads the same way as one with 3.
+  String? get answeredPerVisit {
+    if (appVisits == 0 || asked == 0) return null;
+    final perVisit = (asked / appVisits).round();
+    return '${(answered / appVisits).round()}/$perVisit';
+  }
 }
 
 class EoPerformance {
@@ -110,6 +123,7 @@ class EoPerformance {
         final (a, t) = v.questionCount;
         r.answered += a;
         r.asked += t;
+        r.appVisits++;
       }
     }
 

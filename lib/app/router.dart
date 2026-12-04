@@ -24,6 +24,7 @@ import '../screens/visits/visit_edit_page.dart';
 import '../screens/visits/visits_page.dart';
 import '../services/session.dart';
 import 'nav.dart';
+import '../screens/production/production_page.dart';
 
 /// Builds the app's router. Created once (in main.dart): a new GoRouter on
 /// every rebuild would throw away the browser history.
@@ -162,6 +163,7 @@ Widget _pageFor(NavItem item) => switch (item.path) {
       '/settings' => const SettingsPage(),
       '/users' => const UsersPage(),
       '/data-quality' => const DataQualityPage(),
+      '/production' => const ProductionPage(),
       _ => PlaceholderPage(item: item),
     };
 

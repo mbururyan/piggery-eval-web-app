@@ -220,3 +220,91 @@ class BandGrid extends StatelessWidget {
 
 /// 12.0 → "12", 5.5 → "5.5": how the phone prints entered figures.
 String fmtNum(num v) => v == v.roundToDouble() ? v.toInt().toString() : v.toString();
+
+// ───────────────────────────── herd bits ─────────────────────────────────
+
+/// The visit page's population ladder, shared with the farmer page's
+/// Latest herd so both read the same (moved here 4 Dec).
+///
+/// Eight horizontal bars drawn with boxes (no chart package needed).
+/// Each bar is scaled to the biggest band on this visit, on a pale track
+/// so a short bar still reads against the full width.
+class AgeLadder extends StatelessWidget {
+  const AgeLadder(this.bands, {super.key});
+
+  final List<(String label, int count)> bands;
+
+  @override
+  Widget build(BuildContext context) {
+    final top = bands.fold<int>(0, (m, b) => b.$2 > m ? b.$2 : m);
+    return Column(
+      children: [
+        for (final (label, count) in bands)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(children: [
+              SizedBox(
+                width: 64,
+                child: Text('$label mo', style: const TextStyle(fontSize: 12.5, color: AppColors.muted)),
+              ),
+              Expanded(
+                child: Container(
+                  height: 20,
+                  decoration: BoxDecoration(color: AppColors.page, borderRadius: BorderRadius.circular(4)),
+                  alignment: Alignment.centerLeft,
+                  // A zero leaves just the track: the slot reads as "0",
+                  // not as missing (the number on the right says so too).
+                  child: top == 0 || count == 0
+                      ? null
+                      : FractionallySizedBox(
+                          widthFactor: count / top,
+                          heightFactor: 1,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: AppColors.redDark,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                          ),
+                        ),
+                ),
+              ),
+              SizedBox(
+                width: 52,
+                child: Text(
+                  '$count',
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    fontFamily: kMono,
+                    fontSize: 13,
+                    color: count == 0 ? AppColors.faint : AppColors.ink,
+                  ),
+                ),
+              ),
+            ]),
+          ),
+      ],
+    );
+  }
+}
+
+/// One breeding-stock figure: label on the left, number on the right.
+class StockRow extends StatelessWidget {
+  const StockRow(this.label, this.count, {super.key});
+
+  final String label;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+      decoration: BoxDecoration(color: AppColors.page, borderRadius: BorderRadius.circular(10)),
+      child: Row(children: [
+        Expanded(
+          child: Text(label.toUpperCase(), style: AppText.eyebrow.copyWith(fontSize: 11, letterSpacing: 1.4)),
+        ),
+        Text('$count', style: const TextStyle(fontFamily: kMono, fontSize: 20, fontWeight: FontWeight.w500)),
+      ]),
+    );
+  }
+}

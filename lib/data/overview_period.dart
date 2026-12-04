@@ -105,8 +105,20 @@ class OverviewPeriod extends ChangeNotifier {
     final lastDay = r.end.subtract(const Duration(days: 1));
     final monday = DateTime(lastDay.year, lastDay.month, lastDay.day - (lastDay.weekday - 1));
     final chartStart = DateTime(monday.year, monday.month, monday.day - 7 * (EoStats.chartWeeks - 1));
-    final start = prev.start.isBefore(chartStart) ? prev.start : chartStart;
+    // Production KPIs' "month by month" always shows the last 6 months
+    // (Ryan, 4 Dec), whatever the period: about 2,000 more visits read at
+    // sign-in for a short period, a fraction of a cent.
+    final sixMonths = trendStart(now);
+    var start = prev.start.isBefore(chartStart) ? prev.start : chartStart;
+    if (sixMonths.isBefore(start)) start = sixMonths;
     return DateRange(start, r.end);
+  }
+
+  /// The 1st of the month 5 months before the period's last month: the
+  /// start of the 6-month trend on Production KPIs.
+  DateTime trendStart(DateTime now) {
+    final lastDay = range(now).end.subtract(const Duration(days: 1));
+    return DateTime(lastDay.year, lastDay.month - 5);
   }
 
   // ───────────────────────────── words ───────────────────────────────────
