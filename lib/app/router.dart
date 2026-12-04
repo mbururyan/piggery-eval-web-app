@@ -16,6 +16,11 @@ import '../screens/not_found_page.dart';
 import '../screens/overview/overview_page.dart';
 import '../screens/placeholder_page.dart';
 import '../screens/practices/practices_page.dart';
+import '../screens/production/production_page.dart';
+import '../screens/projections/projections_eo_page.dart';
+import '../screens/projections/projections_location_page.dart';
+import '../screens/projections/projections_month_page.dart';
+import '../screens/projections/projections_page.dart';
 import '../screens/settings/settings_page.dart';
 import '../screens/shell/app_shell.dart';
 import '../screens/users/users_page.dart';
@@ -24,7 +29,6 @@ import '../screens/visits/visit_edit_page.dart';
 import '../screens/visits/visits_page.dart';
 import '../services/session.dart';
 import 'nav.dart';
-import '../screens/production/production_page.dart';
 
 /// Builds the app's router. Created once (in main.dart): a new GoRouter on
 /// every rebuild would throw away the browser history.
@@ -78,10 +82,10 @@ GoRouter buildRouter(Session session) {
 }
 
 /// The pages that open from a list row.
-///  /farmers/                  a farmer
-///  /farmers/    a visit opened from that farmer's
+///  /farmers/<id>                  a farmer
+///  /farmers/<id>/visits/<vid>     a visit opened from that farmer's
 ///                                 history (Back returns to the farmer)
-///  /visits                 a visit opened from the Visits list
+///  /visits/<vid>                  a visit opened from the Visits list
 List<RouteBase> _detailRoutes(String listPath) => switch (listPath) {
       '/farmers' => [
           GoRoute(
@@ -148,6 +152,27 @@ List<RouteBase> _detailRoutes(String listPath) => switch (listPath) {
               pageBuilder: (_, state) => NoTransitionPage(key: state.pageKey, child: page),
             ),
         ],
+      // Projections' three screens (4 Dec), each opened from a hub card.
+      // ?m= picks the month on By month (a bar clicked on the hub).
+      '/projections' => [
+          GoRoute(
+            path: 'month',
+            pageBuilder: (_, state) => NoTransitionPage(
+              key: state.pageKey,
+              child: ProjectionsMonthPage(
+                initialMonth: int.tryParse(state.uri.queryParameters['m'] ?? '') ?? 0,
+              ),
+            ),
+          ),
+          GoRoute(
+            path: 'eo',
+            pageBuilder: (_, state) => NoTransitionPage(key: state.pageKey, child: const ProjectionsEoPage()),
+          ),
+          GoRoute(
+            path: 'location',
+            pageBuilder: (_, state) => NoTransitionPage(key: state.pageKey, child: const ProjectionsLocationPage()),
+          ),
+        ],
       _ => const [],
     };
 
@@ -164,6 +189,7 @@ Widget _pageFor(NavItem item) => switch (item.path) {
       '/users' => const UsersPage(),
       '/data-quality' => const DataQualityPage(),
       '/production' => const ProductionPage(),
+      '/projections' => const ProjectionsPage(),
       _ => PlaceholderPage(item: item),
     };
 
